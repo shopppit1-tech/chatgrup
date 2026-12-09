@@ -110,3 +110,5 @@ button { cursor: pointer; font-family: inherit; }
 #typingBar .dots span:nth-child(2){animation-delay:.2s}
 #typingBar .dots span:nth-child(3){animation-delay:.4s}
 @keyframes tblink{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+
+.bubble a{color:#1d4ed8;text-decoration:underline;word-break:break-all}

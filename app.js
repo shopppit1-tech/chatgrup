@@ -27,6 +27,12 @@ const randomCode = () => {
   for (const b of buf) s += chars[b % chars.length];
   return s;
 };
+const linkify = (s) => esc(s)
+  .replace(/(https?:\/\/[^\s<]+|www\.[^\s<]+)/g, (m) => {
+    const href = m.startsWith("www.") ? "https://" + m : m;
+    return `<a href="${href}" target="_blank" rel="noopener noreferrer">${m}</a>`;
+  })
+  .replace(/\n/g, "<br>");
 const esc = (s) => s.replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -140,7 +146,7 @@ function addBubble(msg, msgId) {
   } else if (msg.fileData) {
     body += `<a class="file-link" href="${msg.fileData}" download="${esc(msg.fileName || "file")}">📄 ${esc(msg.fileName || "Unduh file")}</a>`;
   }
-  if (msg.text) body += `<div>${esc(msg.text).replace(/\n/g, "<br>")}</div>`;
+  if (msg.text) body += `<div>${linkify(msg.text)}</div>`;
   div.innerHTML =
     (mine ? "" : `<div class="sender" style="color:${colorFor(msg.name)}">${esc(msg.name)}</div>`) +
     body +
