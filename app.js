@@ -225,7 +225,19 @@ if (urlRoom) {
 
 // PWA: service worker + tombol instal
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  window.addEventListener("load", async () => {
+    try {
+      const reg = await navigator.serviceWorker.register("sw.js");
+      reg.update();
+      setInterval(() => reg.update(), 60000);
+    } catch {}
+  });
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (refreshing) return;
+    refreshing = true;
+    location.reload();
+  });
 }
 let deferredInstall = null;
 window.addEventListener("beforeinstallprompt", (e) => {
