@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ruang Chat</title>
+<meta name="theme-color" content="#14532d">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%2316a34a'/><text x='50' y='63' font-size='36' font-family='sans-serif' font-weight='bold' fill='white' text-anchor='middle'>RC</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Layar awal: buat / gabung room -->
+<section id="home" class="screen">
+  <div class="home-card">
+    <div class="logo">RC</div>
+    <h1>Ruang Chat</h1>
+    <p class="tagline">Chat grup lewat link — tanpa login, cukup isi nama.</p>
+
+    <label for="myName">Nama kamu</label>
+    <input id="myName" maxlength="30" placeholder="Mis. Kusnul" autocomplete="name">
+
+    <label for="groupName">Nama grup baru</label>
+    <input id="groupName" maxlength="50" placeholder="Mis. Grup Keluarga">
+    <button id="createBtn" class="primary">Buat Grup &amp; Dapat Link</button>
+
+    <div class="divider"><span>atau gabung grup</span></div>
+
+    <label for="joinCode">Kode / link grup</label>
+    <input id="joinCode" placeholder="Tempel link atau kode grup">
+    <button id="joinBtn" class="secondary">Gabung Grup</button>
+
+    <p id="homeError" class="error" hidden></p>
+  </div>
+</section>
+
+<!-- Layar chat -->
+<section id="chat" class="screen" hidden>
+  <header>
+    <button id="backBtn" class="icon-btn" title="Kembali">←</button>
+    <div class="avatar" id="groupAvatar">RC</div>
+    <div class="header-text">
+      <div id="groupTitle">Grup</div>
+      <div id="groupSub">Menghubungkan…</div>
+    </div>
+    <button id="shareBtn" class="icon-btn" title="Salin / bagikan link grup">🔗</button>
+  </header>
+
+  <div id="messages"></div>
+  <div id="toast" hidden></div>
+
+  <form id="sendForm">
+    <input id="msgInput" maxlength="1000" placeholder="Ketik pesan…" autocomplete="off">
+    <button id="sendBtn" type="submit" title="Kirim">➤</button>
+  </form>
+</section>
+
+<script src="config.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

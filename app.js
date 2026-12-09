@@ -1,0 +1,224 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {
+  getDatabase, ref, push, set, get, onChildAdded, onValue,
+  onDisconnect, serverTimestamp, query, limitToLast
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
+const $ = (id) => document.getElementById(id);
+const cfg = window.RUANG_CHAT_FIREBASE || {};
+const configured = cfg.apiKey && cfg.databaseURL && cfg.projectId;
+
+const NAME_COLORS = ["#b45309", "#1d4ed8", "#be185d", "#047857", "#7c3aed", "#c2410c", "#0e7490", "#a21caf"];
+const colorFor = (name) => {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return NAME_COLORS[h % NAME_COLORS.length];
+};
+const fmtTime = (ts) =>
+  new Date(ts).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
+const initials = (name) =>
+  name.trim().split(/\s+/).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "RC";
+const randomCode = () => {
+  const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  let s = "";
+  const buf = new Uint8Array(10);
+  crypto.getRandomValues(buf);
+  for (const b of buf) s += chars[b % chars.length];
+  return s;
+};
+const esc = (s) => s.replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let db, auth, uid;
+let roomCode = null, myName = "", groupName = "";
+let presenceRef = null, typingTimer = null, lastTypingSent = 0;
+let onlineNames = [], typingNames = [];
+
+function showError(msg) {
+  const el = $("homeError");
+  el.textContent = msg;
+  el.hidden = !msg;
+}
+function toast(msg) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.hidden = false;
+  setTimeout(() => (el.hidden = true), 2600);
+}
+
+async function ensureAuth() {
+  if (uid) return uid;
+  if (!configured) throw new Error("Aplikasi belum terhubung ke server chat. Coba lagi nanti.");
+  const app = initializeApp(cfg);
+  auth = getAuth(app);
+  db = getDatabase(app);
+  const cred = await signInAnonymously(auth);
+  uid = cred.user.uid;
+  return uid;
+}
+
+function roomLink(code) {
+  return location.origin + location.pathname + "?room=" + code;
+}
+function parseRoomInput(raw) {
+  const s = (raw || "").trim();
+  const m = s.match(/[?&]room=([A-Za-z0-9_-]+)/);
+  if (m) return m[1].toUpperCase();
+  if (/^[A-Za-z0-9_-]{4,32}$/.test(s)) return s.toUpperCase();
+  return null;
+}
+
+function requireName() {
+  const name = $("myName").value.trim().slice(0, 30);
+  if (!name) { showError("Isi nama kamu dulu ya."); $("myName").focus(); return null; }
+  localStorage.setItem("ruangchat_name", name);
+  return name;
+}
+
+async function createRoom() {
+  showError("");
+  const name = requireName(); if (!name) return;
+  const group = $("groupName").value.trim().slice(0, 50) || "Grup Chat";
+  $("createBtn").disabled = true;
+  try {
+    await ensureAuth();
+    const code = randomCode();
+    await set(ref(db, `rooms/${code}/meta`), { name: group, owner: uid, createdAt: Date.now() });
+    enterRoom(code, name, group);
+    toast("Grup dibuat! Ketuk 🔗 untuk bagikan link.");
+  } catch (e) {
+    showError(e.message || "Gagal membuat grup.");
+  } finally {
+    $("createBtn").disabled = false;
+  }
+}
+
+async function joinRoom(code) {
+  showError("");
+  const name = requireName(); if (!name) return;
+  if (!code) { showError("Kode / link grup tidak dikenali."); return; }
+  $("joinBtn").disabled = true;
+  try {
+    await ensureAuth();
+    const snap = await get(ref(db, `rooms/${code}/meta`));
+    if (!snap.exists()) { showError("Grup tidak ditemukan. Periksa lagi link/kodenya."); return; }
+    enterRoom(code, name, snap.val().name || "Grup Chat");
+  } catch (e) {
+    showError(e.message || "Gagal gabung grup.");
+  } finally {
+    $("joinBtn").disabled = false;
+  }
+}
+
+function updateSub() {
+  const others = typingNames.filter((n) => n !== myName);
+  let sub = `${onlineNames.length} online`;
+  if (others.length === 1) sub += ` · ${others[0]} sedang mengetik…`;
+  else if (others.length > 1) sub += ` · ${others.length} orang sedang mengetik…`;
+  $("groupSub").textContent = sub;
+}
+
+function addBubble(msg) {
+  const mine = msg.uid === uid;
+  const div = document.createElement("div");
+  div.className = "bubble " + (mine ? "mine" : "theirs");
+  div.innerHTML =
+    (mine ? "" : `<div class="sender" style="color:${colorFor(msg.name)}">${esc(msg.name)}</div>`) +
+    `<div>${esc(msg.text).replace(/\n/g, "<br>")}</div>` +
+    `<div class="meta">${fmtTime(msg.ts)}${mine ? " ✓✓" : ""}</div>`;
+  $("messages").appendChild(div);
+  $("messages").scrollTop = $("messages").scrollHeight;
+}
+
+function enterRoom(code, name, group) {
+  roomCode = code; myName = name; groupName = group;
+  history.replaceState(null, "", "?room=" + code);
+  $("home").hidden = true;
+  $("chat").hidden = false;
+  $("groupTitle").textContent = group;
+  $("groupAvatar").textContent = initials(group);
+  $("messages").innerHTML =
+    `<div class="system-msg">Kamu masuk sebagai <b>${esc(name)}</b>. Bagikan link grup lewat tombol 🔗 di atas.</div>`;
+  $("msgInput").focus();
+
+  // Presence + mengetik
+  presenceRef = ref(db, `rooms/${code}/presence/${uid}`);
+  const presenceData = (typing) => ({ name: myName, online: true, typing, lastSeen: Date.now() });
+  set(presenceRef, presenceData(false));
+  onDisconnect(presenceRef).set({ name: myName, online: false, typing: false, lastSeen: Date.now() });
+  onValue(ref(db, `rooms/${code}/presence`), (snap) => {
+    const val = snap.val() || {};
+    const people = Object.values(val).filter((p) => p.online);
+    onlineNames = people.map((p) => p.name);
+    typingNames = people.filter((p) => p.typing).map((p) => p.name);
+    updateSub();
+  });
+
+  // Riwayat + pesan baru (200 terakhir)
+  const msgs = query(ref(db, `rooms/${code}/messages`), limitToLast(200));
+  onChildAdded(msgs, (snap) => addBubble(snap.val()));
+}
+
+function leaveRoom() {
+  if (presenceRef) set(presenceRef, { name: myName, online: false, typing: false, lastSeen: Date.now() });
+  location.href = location.pathname;
+}
+
+async function shareLink() {
+  const link = roomLink(roomCode);
+  const text = `Gabung grup "${groupName}" di Ruang Chat: ${link}`;
+  if (navigator.share) {
+    try { await navigator.share({ title: groupName, text, url: link }); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  try {
+    await navigator.clipboard.writeText(link);
+    toast("Link grup disalin: " + link);
+  } catch {
+    prompt("Salin link grup ini:", link);
+  }
+}
+
+$("createBtn").addEventListener("click", createRoom);
+$("joinBtn").addEventListener("click", () => joinRoom(parseRoomInput($("joinCode").value)));
+$("backBtn").addEventListener("click", leaveRoom);
+$("shareBtn").addEventListener("click", shareLink);
+
+$("sendForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("msgInput").value.trim().slice(0, 1000);
+  if (!text || !roomCode) return;
+  $("msgInput").value = "";
+  setTyping(false);
+  try {
+    await push(ref(db, `rooms/${roomCode}/messages`),
+      { name: myName, text, uid, ts: Date.now() });
+  } catch {
+    toast("Pesan gagal terkirim, coba lagi.");
+    $("msgInput").value = text;
+  }
+  $("msgInput").focus();
+});
+
+function setTyping(typing) {
+  if (!presenceRef) return;
+  const now = Date.now();
+  if (typing && now - lastTypingSent < 2000) return;
+  lastTypingSent = now;
+  set(presenceRef, { name: myName, online: true, typing, lastSeen: now });
+}
+$("msgInput").addEventListener("input", () => {
+  setTyping(true);
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => setTyping(false), 2500);
+});
+
+// Nama tersimpan + link room langsung
+$("myName").value = localStorage.getItem("ruangchat_name") || "";
+const urlRoom = parseRoomInput(location.search);
+if (urlRoom) {
+  $("joinCode").value = urlRoom;
+  if ($("myName").value) joinRoom(urlRoom);
+  else showError("Kamu diundang ke grup. Isi nama lalu ketuk Gabung Grup.");
+}
