@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://chatgrup.my.id/sitemap.xml
