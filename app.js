@@ -367,6 +367,7 @@ $("msgInput").addEventListener("input", () => {
 // Nama tersimpan + link room langsung
 $("myName").value = localStorage.getItem("ruangchat_name") || "";
 const urlRoom = parseRoomInput(location.search) || localStorage.getItem("ruangchat_room");
+if (urlRoom && $("myName").value) $("home").style.visibility = "hidden";
 if (urlRoom) {
   $("joinCode").value = urlRoom;
   if ($("myName").value) joinRoom(urlRoom);
