@@ -235,6 +235,8 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .identity-name,.identity-sub,.identity-hint{display:block}
 .identity-hint{font-size:12px;color:#16a34a;font-weight:600;margin-top:1px}
 .identity-chevron{flex:none;font-size:26px;color:#16a34a;font-weight:700;padding:0 4px}
+.guest-create-note{margin:0 0 8px;font-size:13.5px;line-height:1.35;color:#555;text-align:center}
+.groups-note{margin:-4px 0 8px;font-size:12.5px;line-height:1.35;color:#777}
 .profile-groups-head{font-size:13px;font-weight:700;color:#14532d;margin:2px 0 8px;text-transform:uppercase;letter-spacing:.04em}
 #myGroups{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
 .my-groups-empty{font-size:13.5px;color:#6b7280;line-height:1.45;margin:0}
