@@ -164,3 +164,15 @@ button { cursor: pointer; font-family: inherit; }
 .bubble{overflow-wrap:anywhere}
 #sendForm{gap:6px}
 @media(max-width:360px){.home-card{padding:22px 18px}.bubble{max-width:84%}}
+
+/* ---------- Hapus grup (admin) 1.0.2 ---------- */
+.settings-delete{width:100%;padding:14px;border:none;border-radius:12px;background:#dc2626;color:#fff;font-size:16px;font-weight:700;margin-bottom:10px}
+.settings-delete:active{background:#b91c1c}
+.settings-delete:disabled{opacity:.55}
+.settings-danger-note{color:#b91c1c;font-size:13px;text-align:center;margin:-4px 0 12px;line-height:1.4}
+#deleteOverlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;display:flex;align-items:flex-end;justify-content:center}
+@media(min-height:640px){#deleteOverlay{align-items:center;padding:20px}}
+.delete-text{color:#374151;font-size:15.5px;line-height:1.5;margin-bottom:16px}
+.delete-text b{color:#b91c1c}
+.members-delete{width:100%;padding:12px;border:none;border-radius:12px;background:#fef2f2;color:#b91c1c;font-size:15px;font-weight:700;margin-top:12px}
+.members-delete:active{background:#fee2e2}
