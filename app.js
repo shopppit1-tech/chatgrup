@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, signInAnonymously, GoogleAuthProvider, signInWithCredential, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getAuth, signInAnonymously, GoogleAuthProvider, signInWithCredential, onAuthStateChanged, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   getDatabase, ref, push, set, get, onChildAdded, onValue,
   onDisconnect, serverTimestamp, query, limitToLast
@@ -291,6 +291,7 @@ $("googleBtn").addEventListener("click", async () => {
 if (configured) {
   const app = initializeApp(cfg);
   auth = getAuth(app); db = getDatabase(app);
+  setPersistence(auth, browserLocalPersistence).catch(() => {});
   onAuthStateChanged(auth, (user) => {
     if (user && !user.isAnonymous) {
       uid = user.uid;
