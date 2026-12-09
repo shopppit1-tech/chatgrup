@@ -12,7 +12,7 @@ import {
 const $ = (id) => document.getElementById(id);
 const cfg = window.RUANG_CHAT_FIREBASE || {};
 const configured = cfg.apiKey && cfg.databaseURL && cfg.projectId;
-const APP_VERSION = "1.0.1";
+const APP_VERSION = "1.0.2";
 
 const NAME_COLORS = ["#b45309", "#1d4ed8", "#be185d", "#047857", "#7c3aed", "#c2410c", "#0e7490", "#a21caf"];
 const colorFor = (name) => {
@@ -54,6 +54,7 @@ let roomCode = null, groupName = "", ownerUid = null;
 let presenceRef = null, typingTimer = null, lastTypingSent = 0;
 let onlineCount = 0, typingNames = [];
 let roomListeners = [];
+let deletingRoom = false; // true saat admin sendiri sedang menghapus grup
 
 const guestName = () => {
   const n = ($("myName").value || localStorage.getItem("ruangchat_name") || "").trim().slice(0, 30);
@@ -205,6 +206,26 @@ function requireName() {
   return name;
 }
 
+// Hapus grup dari simpanan HP ini ("Grup saya" + grup terakhir).
+function forgetGroup(code) {
+  try {
+    const mine = JSON.parse(localStorage.getItem("ruangchat_groups") || "[]")
+      .filter((g) => g.code !== code);
+    localStorage.setItem("ruangchat_groups", JSON.stringify(mine));
+  } catch {}
+  if (localStorage.getItem("ruangchat_room") === code) {
+    localStorage.removeItem("ruangchat_room");
+  }
+  document.querySelectorAll(`#myGroups .my-group[data-code="${code}"]`)
+    .forEach((el) => el.remove());
+}
+
+// Kembali ke layar awal dengan pemberitahuan yang tampil setelah muat ulang.
+function goHomeWithNotice(msg) {
+  try { sessionStorage.setItem("ruangchat_notice", msg); } catch {}
+  location.href = location.pathname;
+}
+
 async function createRoom() {
   showError("");
   const name = requireName(); if (!name) return;
@@ -232,7 +253,13 @@ async function joinRoom(code) {
   try {
     await ensureAuth();
     const snap = await get(ref(db, `rooms/${code}/meta`));
-    if (!snap.exists()) { showError("Grup tidak ditemukan. Periksa lagi link/kodenya."); return false; }
+    if (!snap.exists()) {
+      // Grup sudah dihapus admin atau link salah: bersihkan simpanan lokal
+      // agar grup yang sudah hilang tidak muncul lagi di "Grup saya".
+      forgetGroup(code);
+      showError("Grup tidak ditemukan atau sudah dihapus oleh admin.");
+      return "missing";
+    }
     ownerUid = snap.val().owner || null;
     enterRoom(code, snap.val().name || "Grup Chat");
     return true;
@@ -309,6 +336,14 @@ function enterRoom(code, group) {
     onlineCount = people.length;
     typingNames = people.filter((p) => p.typing).map((p) => p.name);
     updateHeaderSub();
+  }));
+
+  // Bila admin menghapus grup, anggota yang sedang di dalam ikut keluar
+  // dengan pemberitahuan jelas, bukan layar kosong.
+  roomListeners.push(onValue(ref(db, `rooms/${code}/meta`), (snap) => {
+    if (snap.exists() || deletingRoom || roomCode !== code) return;
+    forgetGroup(code);
+    goHomeWithNotice(`Grup "${group}" sudah dihapus oleh admin.`);
   }));
 
   const msgs = query(ref(db, `rooms/${code}/messages`), limitToLast(200));
@@ -403,7 +438,12 @@ $("membersBtn").addEventListener("click", () => {
           `<span class="${online ? "dot" : "off"}">●</span></div>`;
       }).join("");
     panel.innerHTML = `<h3>👥 Anggota grup (${Object.keys(members).length})</h3>` +
-      (rows || "<p class='members-note'>Belum ada anggota tercatat.</p>");
+      (rows || "<p class='members-note'>Belum ada anggota tercatat.</p>") +
+      (isAdmin()
+        ? `<button id="membersDeleteBtn" class="members-delete" type="button">🗑️ Hapus Grup Ini</button>`
+        : "");
+    const delBtn = document.getElementById("membersDeleteBtn");
+    if (delBtn) delBtn.addEventListener("click", openDeleteConfirm);
   }).catch(() => { panel.innerHTML = "<h3>👥 Anggota grup</h3><p class='members-note'>Gagal memuat anggota.</p>"; });
 });
 
@@ -501,6 +541,8 @@ function renderSettings() {
       : "Tamu · masuk Google agar nama & foto tersimpan";
   $("settingsGoogleBtn").hidden = !!googleUser;
   $("leaveGroupBtn").hidden = !roomCode;
+  // Hapus Grup hanya untuk admin/pembuat grup; anggota biasa tidak melihatnya.
+  $("deleteGroupBox").hidden = !(roomCode && isAdmin());
   $("signOutBtn").hidden = !googleUser;
   $("settingsVersion").textContent = "ChatGrup versi " + APP_VERSION;
 }
@@ -515,6 +557,64 @@ $("settingsOverlay").addEventListener("click", (e) => {
 $("settingsGoogleBtn").addEventListener("click", () => { closeSettings(); startGoogleSignIn(); });
 $("leaveGroupBtn").addEventListener("click", leaveRoom);
 $("signOutBtn").addEventListener("click", signOutGoogle);
+
+/* ---------------- Hapus grup (khusus admin/pembuat grup) ---------------- */
+function openDeleteConfirm() {
+  if (!roomCode || !isAdmin()) return;
+  $("deleteText").innerHTML =
+    `Grup <b>${esc(groupName)}</b> akan dihapus <b>permanen</b>. ` +
+    `Semua pesan, foto/file, anggota, dan link grup ini akan hilang ` +
+    `dan tidak bisa dikembalikan. Anggota lain tidak bisa masuk lagi.`;
+  $("deleteConfirmBtn").disabled = false;
+  $("deleteConfirmBtn").textContent = "Hapus Permanen";
+  $("deleteOverlay").hidden = false;
+}
+function closeDeleteConfirm() { $("deleteOverlay").hidden = true; }
+$("deleteGroupBtn").addEventListener("click", openDeleteConfirm);
+$("deleteCancelBtn").addEventListener("click", closeDeleteConfirm);
+$("deleteOverlay").addEventListener("click", (e) => {
+  if (e.target === $("deleteOverlay")) closeDeleteConfirm();
+});
+$("deleteConfirmBtn").addEventListener("click", deleteGroup);
+
+async function deleteGroup() {
+  if (!roomCode || !isAdmin() || deletingRoom) return;
+  const code = roomCode, name = groupName;
+  const btn = $("deleteConfirmBtn");
+  btn.disabled = true;
+  btn.textContent = "Menghapus…";
+  deletingRoom = true;
+  try {
+    await ensureAuth();
+    // Cek ulang ke server: hanya pemilik grup yang boleh menghapus.
+    const snap = await get(ref(db, `rooms/${code}/meta`));
+    if (!snap.exists()) throw new Error("Grup sudah tidak ada.");
+    if (snap.val().owner !== uid) throw new Error("Hanya admin pembuat grup yang bisa menghapus grup ini.");
+    try {
+      // Cara utama: hapus seluruh node grup sekaligus (meta, pesan,
+      // anggota, kehadiran, pin, metadata file) — diizinkan aturan
+      // database hanya untuk pemilik grup.
+      await set(ref(db, `rooms/${code}`), null);
+    } catch (e) {
+      if (!/permission/i.test(e.message || e.code || "")) throw e;
+      // Cadangan bila aturan lama masih terpasang di server: hapus
+      // bagian yang boleh dihapus pemilik, meta paling akhir agar
+      // link grup langsung mati dan anggota mendapat pesan jelas.
+      await set(ref(db, `rooms/${code}/pinned`), null).catch(() => {});
+      await set(ref(db, `rooms/${code}/presence/${uid}`), null).catch(() => {});
+      await set(ref(db, `rooms/${code}/members/${uid}`), null).catch(() => {});
+      await set(ref(db, `rooms/${code}/meta`), null);
+    }
+    forgetGroup(code);
+    goHomeWithNotice(`Grup "${name}" sudah dihapus permanen.`);
+  } catch (e) {
+    deletingRoom = false;
+    btn.disabled = false;
+    btn.textContent = "Hapus Permanen";
+    closeDeleteConfirm();
+    toast(e.message || "Gagal menghapus grup, coba lagi.");
+  }
+}
 
 /* ---------------- Kirim pesan & file ---------------- */
 $("attachBtn").addEventListener("click", () => $("fileInput").click());
@@ -582,6 +682,14 @@ $("myName").addEventListener("input", () => {
 
 /* ---------------- Mulai: tunggu sesi, baru masuk grup ---------------- */
 (async function init() {
+  // Pemberitahuan setelah grup dihapus (oleh sendiri atau oleh admin).
+  try {
+    const notice = sessionStorage.getItem("ruangchat_notice");
+    if (notice) {
+      sessionStorage.removeItem("ruangchat_notice");
+      showError(notice);
+    }
+  } catch {}
   const saved = localStorage.getItem("ruangchat_name") || "";
   $("myName").value = isAutoGuestName(saved) ? "" : saved;
   if (isAutoGuestName(saved)) localStorage.removeItem("ruangchat_name");
@@ -608,7 +716,7 @@ $("myName").addEventListener("input", () => {
   renderIdentity();
   if (myName()) {
     const ok = await joinRoom(urlRoom);
-    if (!ok) $("home").style.visibility = "";
+    if (ok !== true) $("home").style.visibility = "";
   } else {
     // Pengunjung link pertama kali: isi nama dulu atau masuk Google.
     $("home").style.visibility = "";
