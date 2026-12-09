@@ -136,3 +136,31 @@ button { cursor: pointer; font-family: inherit; }
 .settings-version{text-align:center;color:#9ca3af;font-size:13px;margin:16px 0 12px}
 .settings-logout{width:100%;padding:14px;border:none;border-radius:12px;background:#fef2f2;color:#b91c1c;font-size:16px;font-weight:700}
 .settings-logout:active{background:#fee2e2}
+
+/* ---------- Kelayakan publik 1.0.1: identitas & kerapian ---------- */
+.identity-card{display:flex;align-items:center;gap:12px;background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:14px;padding:12px 14px}
+.identity-card .avatar{background:#16a34a;color:#fff}
+.identity-name{font-weight:700;font-size:16px;color:#14532d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.identity-sub{font-size:13px;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.identity-out{flex:none;border:1.5px solid #bbf7d0;background:#fff;color:#b91c1c;font-weight:700;font-size:14px;padding:9px 14px;border-radius:999px}
+.google-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:13px;border:1.5px solid #d1d5db;border-radius:12px;background:#fff;color:#111;font-size:16px;font-weight:700}
+.google-btn:active{background:#f9fafb}
+.g-mark{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#fff;border:1.5px solid #e5e7eb;color:#4285f4;font-weight:800}
+.install-btn{width:100%;padding:13px;border:none;border-radius:12px;background:#14532d;color:#fff;font-size:15px;font-weight:700}
+#nameField{display:flex;flex-direction:column;gap:10px}
+.avatar-img{object-fit:cover}
+.avatar-sm{width:38px;height:38px;font-size:14px;background:#16a34a;color:#fff}
+.badge{display:inline-block;background:#16a34a;color:#fff;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;vertical-align:middle}
+.badge-you{background:#e5e7eb;color:#374151}
+.sender .badge{margin-left:2px}
+#membersPanel .member{align-items:center;gap:10px}
+.member-name{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.member-sub{font-size:12.5px;color:#6b7280}
+.members-note{color:#6b7280;font-size:14px;padding:4px 0}
+.settings-action{width:100%;padding:14px;border:none;border-radius:12px;background:#f0fdf4;color:#14532d;font-size:16px;font-weight:700;margin-bottom:10px}
+.settings-action:active{background:#dcfce7}
+#chat header{gap:6px;padding-left:8px;padding-right:8px}
+#chat header .icon-btn{width:38px;height:38px;font-size:19px}
+.bubble{overflow-wrap:anywhere}
+#sendForm{gap:6px}
+@media(max-width:360px){.home-card{padding:22px 18px}.bubble{max-width:84%}}
