@@ -12,7 +12,7 @@ import {
 const $ = (id) => document.getElementById(id);
 const cfg = window.RUANG_CHAT_FIREBASE || {};
 const configured = cfg.apiKey && cfg.databaseURL && cfg.projectId;
-const APP_VERSION = "1.1.2";
+const APP_VERSION = "1.1.3";
 
 const NAME_COLORS = ["#b45309", "#1d4ed8", "#be185d", "#047857", "#7c3aed", "#c2410c", "#0e7490", "#a21caf"];
 const colorFor = (name) => {
@@ -564,6 +564,7 @@ async function signOutGoogle() {
     await set(presenceRef, { name: myName(), online: false, typing: false, lastSeen: Date.now() }).catch(() => {});
   }
   const googleName = googleUser ? googleUser.name : "";
+  try { window.google?.accounts?.id?.disableAutoSelect(); } catch {}
   try { await signOut(auth); } catch {}
   googleUser = null;
   localStorage.removeItem("ruangchat_google_name");
@@ -686,23 +687,31 @@ async function finishGoogleSignIn() {
   toast("Masuk dengan Google berhasil.");
 }
 
-function startGoogleSignIn() {
-  showError("");
-  if (googleLoading) return;
-  if (!configured) { toast("Server belum terhubung, coba lagi sebentar."); return; }
-  if (location.protocol !== "https:" && location.hostname !== "localhost") {
-    toast("Masuk dengan Google butuh koneksi aman (HTTPS).");
-    return;
+// Tukar kredensial Google (ID token One Tap atau access token popup
+// cadangan) jadi sesi Firebase; tamu ditautkan agar uid/admin tetap.
+async function handleGoogleCredential(credential, current, oldUid) {
+  try {
+    if (oldUid) await linkWithCredential(current, credential);
+    else await signInWithCredential(auth, credential);
+  } catch (e) {
+    const code = e && e.code || "";
+    if (code === "auth/credential-already-in-use" || code === "auth/email-already-in-use") {
+      await mergeGuestIntoGoogle(credential, oldUid);
+    } else throw e;
   }
-  if (!window.google || !google.accounts || !google.accounts.oauth2) {
+  await finishGoogleSignIn();
+}
+
+// Jalur cadangan: popup pilihan akun Google dari chatgrup.my.id.
+// Hanya dipakai bila One Tap/FedCM benar-benar tidak tampil di
+// perangkat ini. Di TWA popup ini membuka Custom Tab sehingga alamat
+// accounts.google.com terlihat — karena itu bukan jalur utama lagi.
+function startGooglePopupFallback(current, oldUid, done) {
+  if (!window.google?.accounts?.oauth2) {
+    done();
     toast("Tombol Google belum termuat, coba ketuk lagi sebentar.");
     return;
   }
-  setGoogleLoading(true);
-  const current = auth.currentUser;
-  const oldUid = current && current.isAnonymous ? current.uid : null;
-  let settled = false;
-  const done = () => { if (!settled) { settled = true; setGoogleLoading(false); } };
   const client = google.accounts.oauth2.initTokenClient({
     client_id: cfg.googleClientId,
     scope: "openid email profile",
@@ -710,17 +719,8 @@ function startGoogleSignIn() {
     callback: async (resp) => {
       try {
         if (!resp || !resp.access_token) throw new Error("no-token");
-        const credential = GoogleAuthProvider.credential(null, resp.access_token);
-        try {
-          if (oldUid) await linkWithCredential(current, credential);
-          else await signInWithCredential(auth, credential);
-        } catch (e) {
-          const code = e && e.code || "";
-          if (code === "auth/credential-already-in-use" || code === "auth/email-already-in-use") {
-            await mergeGuestIntoGoogle(credential, oldUid);
-          } else throw e;
-        }
-        await finishGoogleSignIn();
+        await handleGoogleCredential(
+          GoogleAuthProvider.credential(null, resp.access_token), current, oldUid);
       } catch (e) {
         toast("Login Google belum berhasil. Coba ketuk lagi.");
       } finally { done(); }
@@ -733,8 +733,78 @@ function startGoogleSignIn() {
       else toast("Login Google belum berhasil. Coba ketuk lagi.");
     }
   });
-  // Dibuka sinkron dari ketukan pengguna agar tidak diblokir browser.
   client.requestAccessToken({ prompt: "select_account" });
+}
+
+function startGoogleSignIn() {
+  showError("");
+  if (googleLoading) return;
+  if (!configured) { toast("Server belum terhubung, coba lagi sebentar."); return; }
+  if (location.protocol !== "https:" && location.hostname !== "localhost") {
+    toast("Masuk dengan Google butuh koneksi aman (HTTPS).");
+    return;
+  }
+  if (!window.google || !google.accounts) {
+    toast("Tombol Google belum termuat, coba ketuk lagi sebentar.");
+    return;
+  }
+  setGoogleLoading(true);
+  const current = auth.currentUser;
+  const oldUid = current && current.isAnonymous ? current.uid : null;
+  let settled = false;
+  const done = () => { if (!settled) { settled = true; setGoogleLoading(false); } };
+
+  // Jalur utama: One Tap / FedCM — lembar pilihan akun tampil di dalam
+  // aplikasi, tanpa bilah alamat web. ID token ditukar jadi sesi
+  // Firebase lewat handleGoogleCredential.
+  if (google.accounts.id) {
+    let fellBack = false;
+    const fallback = () => {
+      if (fellBack || settled) return;
+      fellBack = true;
+      startGooglePopupFallback(current, oldUid, done);
+    };
+    try {
+      google.accounts.id.initialize({
+        client_id: cfg.googleClientId,
+        callback: async (resp) => {
+          try {
+            if (!resp || !resp.credential) throw new Error("no-credential");
+            await handleGoogleCredential(
+              GoogleAuthProvider.credential(resp.credential), current, oldUid);
+          } catch (e) {
+            toast("Login Google belum berhasil. Coba ketuk lagi.");
+          } finally { done(); }
+        },
+        // Akun yang sudah pernah masuk di perangkat ini dipilih otomatis
+        // bila cocok; keluar akun menonaktifkannya (disableAutoSelect).
+        auto_select: true,
+        cancel_on_tap_outside: false,
+        use_fedcm_for_prompt: true,
+        itp_support: true
+      });
+      google.accounts.id.prompt((notification) => {
+        if (!notification) return;
+        // Prompt tidak bisa tampil (perangkat/browser tidak mendukung,
+        // cooldown, tidak ada sesi Google): pakai popup cadangan.
+        if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+          fallback();
+        } else if (notification.isDismissedMoment()) {
+          const reason = notification.getDismissedReason && notification.getDismissedReason();
+          // credential_returned = login berhasil, callback yang menangani.
+          if (reason !== "credential_returned" && !settled) {
+            done();
+            toast("Login dibatalkan. Ketuk lagi bila mau masuk.");
+          }
+        }
+      });
+      return;
+    } catch (e) {
+      fallback();
+      return;
+    }
+  }
+  startGooglePopupFallback(current, oldUid, done);
 }
 $("googleBtn").addEventListener("click", startGoogleSignIn);
 $("identityCard").addEventListener("click", openSettings);

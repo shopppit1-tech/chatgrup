@@ -1,4 +1,4 @@
-// ChatGrup 1.1.1 — login Google langsung chatgrup.my.id + loading berputar di tengah
+// ChatGrup 1.1.3 — login Google langsung chatgrup.my.id + loading berputar di tengah
 // Selalu ambil versi terbaru dari server; cache hanya cadangan offline.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
