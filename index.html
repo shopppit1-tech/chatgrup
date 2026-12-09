@@ -95,6 +95,14 @@
 
 <div id="toast" hidden></div>
 
+<!-- Loading berputar: selalu tepat di tengah layar -->
+<div id="loadingOverlay" hidden role="status" aria-live="polite">
+  <div class="loading-box">
+    <span class="spinner spinner-lg" aria-hidden="true"></span>
+    <span id="loadingText">Memuat…</span>
+  </div>
+</div>
+
 <!-- Panel Pengaturan (gerigi) -->
 <div id="settingsOverlay" hidden>
   <div class="settings-card" role="dialog" aria-label="Pengaturan">
@@ -124,7 +132,7 @@
       <a href="terms.html">📄 Syarat Penggunaan</a>
       <a href="delete-data.html">🗑️ Hapus Akun / Data</a>
     </nav>
-    <div class="settings-version" id="settingsVersion">ChatGrup versi 1.0.7</div>
+    <div class="settings-version" id="settingsVersion">ChatGrup versi 1.0.8</div>
     <button id="settingsGoogleBtn" class="settings-action" type="button" hidden>Masuk dengan Google</button>
     <button id="leaveGroupBtn" class="settings-action" type="button" hidden>Keluar dari Grup</button>
     <div id="deleteGroupBox" hidden>
@@ -148,7 +156,6 @@
   </div>
 </div>
 
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="config.js"></script>
 <script type="module" src="app.js"></script>
 </body>

@@ -243,3 +243,13 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .my-group-menu{width:auto;padding:0 12px;font-size:13.5px;white-space:nowrap}
 
 .rename-row{display:flex;gap:8px;margin:4px 0 12px}.rename-row input{flex:1;min-width:0}.rename-row button{width:auto;padding:0 18px}
+
+/* ---------- 1.0.8: loading berputar pas di tengah, tanpa error merah ---------- */
+.spinner{flex:none;width:20px;height:20px;border-radius:50%;border:3px solid #bbf7d0;border-top-color:#16a34a;animation:cg-spin .8s linear infinite}
+.spinner-lg{width:44px;height:44px;border-width:5px}
+@keyframes cg-spin{to{transform:rotate(360deg)}}
+#loadingOverlay{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(20,83,45,.45)}
+.loading-box{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#fff;border-radius:20px;padding:28px 36px;box-shadow:0 12px 40px rgba(0,0,0,.3);color:#14532d;font-size:15px;font-weight:700;text-align:center}
+.google-btn.is-loading,.settings-action.is-loading{display:flex;align-items:center;justify-content:center;gap:10px;opacity:.85}
+.google-btn:disabled,.settings-action:disabled{cursor:default}
+.error{color:#92400e;background:#fef3c7;border-radius:10px;padding:9px 12px;line-height:1.4}

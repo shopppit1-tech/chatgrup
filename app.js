@@ -1,7 +1,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getAuth, signInAnonymously, GoogleAuthProvider, signInWithCredential,
-  linkWithCredential, onAuthStateChanged, setPersistence,
+  signInWithPopup, linkWithPopup, signInWithRedirect, linkWithRedirect,
+  getRedirectResult, onAuthStateChanged, setPersistence,
   browserLocalPersistence, signOut
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
@@ -12,7 +13,7 @@ import {
 const $ = (id) => document.getElementById(id);
 const cfg = window.RUANG_CHAT_FIREBASE || {};
 const configured = cfg.apiKey && cfg.databaseURL && cfg.projectId;
-const APP_VERSION = "1.0.7";
+const APP_VERSION = "1.0.8";
 
 const NAME_COLORS = ["#b45309", "#1d4ed8", "#be185d", "#047857", "#7c3aed", "#c2410c", "#0e7490", "#a21caf"];
 const colorFor = (name) => {
@@ -104,6 +105,36 @@ function toast(msg) {
   el.textContent = msg;
   el.hidden = false;
   setTimeout(() => (el.hidden = true), 2600);
+}
+
+/* ---------------- Loading berputar, posisi pas di tengah ---------------- */
+let loadingCount = 0;
+function showLoading(text = "Memuat…") {
+  loadingCount++;
+  $("loadingText").textContent = text;
+  $("loadingOverlay").hidden = false;
+}
+function hideLoading() {
+  loadingCount = Math.max(0, loadingCount - 1);
+  if (!loadingCount) $("loadingOverlay").hidden = true;
+}
+let googleLoading = false;
+function setGoogleLoading(on) {
+  googleLoading = on;
+  for (const id of ["googleBtn", "settingsGoogleBtn"]) {
+    const btn = $(id);
+    if (!btn) continue;
+    if (on) {
+      if (!btn.dataset.label) btn.dataset.label = btn.innerHTML;
+      btn.disabled = true;
+      btn.classList.add("is-loading");
+      btn.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>Membuka pilihan akun…</span>';
+    } else {
+      btn.disabled = false;
+      btn.classList.remove("is-loading");
+      if (btn.dataset.label) btn.innerHTML = btn.dataset.label;
+    }
+  }
 }
 
 /* ---------------- Auth: tunggu sesi tersimpan selesai dimuat ----------------
@@ -289,6 +320,7 @@ async function createRoom() {
   const name = requireName(); if (!name) return;
   const group = $("groupName").value.trim().slice(0, 50) || "Grup Chat";
   $("createBtn").disabled = true;
+  showLoading("Membuat grup…");
   try {
     await ensureAuth();
     const code = randomCode();
@@ -302,6 +334,7 @@ async function createRoom() {
     showError(e.message || "Gagal membuat grup.");
   } finally {
     $("createBtn").disabled = false;
+    hideLoading();
   }
 }
 
@@ -310,6 +343,7 @@ async function joinRoom(code) {
   const name = requireName(); if (!name) return false;
   if (!code) { showError("Kode / link grup tidak dikenali."); return false; }
   $("joinBtn").disabled = true;
+  showLoading("Masuk grup…");
   try {
     await ensureAuth();
     const snap = await get(ref(db, `rooms/${code}/meta`));
@@ -330,6 +364,7 @@ async function joinRoom(code) {
     return false;
   } finally {
     $("joinBtn").disabled = false;
+    hideLoading();
   }
 }
 
@@ -535,49 +570,21 @@ $("membersBtn").addEventListener("click", () => {
 });
 
 /* ---------------- Masuk dengan Google ----------------
-   Tamu yang sudah di dalam grup: akun tamu ditautkan ke Google
-   (linkWithCredential) sehingga uid, keanggotaan, dan status admin
-   pembuat grup tetap sama — tidak dobel, tidak tetap tamu. */
-async function handleGoogleCredential(idToken) {
-  const credential = GoogleAuthProvider.credential(idToken);
-  await authReady;
-  const current = auth.currentUser;
-  const oldUid = current && current.isAnonymous ? current.uid : null;
-  try {
-    if (oldUid) {
-      await linkWithCredential(current, credential); // uid tetap
-    } else if (!current || current.isAnonymous) {
-      await signInWithCredential(auth, credential);
-    }
-  } catch (e) {
-    if (e.code === "auth/credential-already-in-use" || e.code === "auth/email-already-in-use") {
-      // Akun Google ini sudah punya uid sendiri: gabungkan identitas.
-      // Hapus catatan tamu lama selagi masih berhak, lalu masuk Google
-      // dan catat ulang sebagai anggota dengan nama Google.
-      let joinedAt = null;
-      if (roomCode && oldUid) {
-        try {
-          const prev = await get(ref(db, `rooms/${roomCode}/members/${oldUid}`));
-          joinedAt = prev.val()?.joinedAt || null;
-          await set(ref(db, `rooms/${roomCode}/members/${oldUid}`), null);
-          await set(ref(db, `rooms/${roomCode}/presence/${oldUid}`), null);
-        } catch {}
-      }
-      await signInWithCredential(auth, credential);
-      uid = auth.currentUser.uid;
-      if (roomCode) {
-        const name = (auth.currentUser.displayName || "Pengguna Google").slice(0, 30);
-        await set(ref(db, `rooms/${roomCode}/members/${uid}`), {
-          name, joinedAt: joinedAt || Date.now(), lastSeen: Date.now()
-        }).catch(() => {});
-        // Bila grup ini dibuat akun tamu lama, status admin tidak bisa
-        // dipindah otomatis; nama tetap nama Google sebagai anggota.
-        if (ownerUid === oldUid) ownerUid = null;
-      }
-    } else {
-      throw e;
-    }
-  }
+   Cara lama memakai One Tap GIS (google.accounts.id.prompt) yang di
+   Chrome HP sering tidak tampil sama sekali (diblokir FedCM/cookie
+   pihak ketiga/cooldown), sehingga pengguna hanya melihat error.
+   Sekarang memakai popup Firebase Auth langsung dari ketukan tombol:
+   pilihan akun Google selalu tampil. Bila popup diblokir browser,
+   otomatis jatuh ke redirect satu halaman penuh. Tamu yang sudah di
+   dalam grup ditautkan (linkWithPopup) sehingga uid dan status admin
+   tetap sama — tidak dobel, tidak tetap tamu. */
+function googleProvider() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  return provider;
+}
+
+async function finishGoogleSignIn() {
   // onAuthStateChanged memperbarui identitas di semua tempat.
   toast("Masuk dengan Google berhasil.");
   if (roomCode) {
@@ -589,29 +596,73 @@ async function handleGoogleCredential(idToken) {
   }
 }
 
+// Akun Google sudah punya uid sendiri: hapus catatan tamu lama selagi
+// masih berhak, masuk dengan kredensial Google, catat ulang anggota.
+async function mergeGuestIntoGoogle(credential, oldUid) {
+  let joinedAt = null;
+  if (roomCode && oldUid) {
+    try {
+      const prev = await get(ref(db, `rooms/${roomCode}/members/${oldUid}`));
+      joinedAt = prev.val()?.joinedAt || null;
+      await set(ref(db, `rooms/${roomCode}/members/${oldUid}`), null);
+      await set(ref(db, `rooms/${roomCode}/presence/${oldUid}`), null);
+    } catch {}
+  }
+  await signInWithCredential(auth, credential);
+  uid = auth.currentUser.uid;
+  if (roomCode) {
+    const name = (auth.currentUser.displayName || "Pengguna Google").slice(0, 30);
+    await set(ref(db, `rooms/${roomCode}/members/${uid}`), {
+      name, joinedAt: joinedAt || Date.now(), lastSeen: Date.now()
+    }).catch(() => {});
+    if (ownerUid === oldUid) ownerUid = null;
+  }
+}
+
 function startGoogleSignIn() {
   showError("");
-  if (!configured) { showError("Server belum terhubung."); return; }
-  if (location.protocol !== "https:") {
-    showError("Masuk dengan Google butuh koneksi aman (HTTPS).");
+  if (googleLoading) return;
+  if (!configured) { toast("Server belum terhubung, coba lagi sebentar."); return; }
+  if (location.protocol !== "https:" && location.hostname !== "localhost") {
+    toast("Masuk dengan Google butuh koneksi aman (HTTPS).");
     return;
   }
-  if (!window.google || !google.accounts) {
-    showError("Tombol Google belum termuat, coba lagi sebentar.");
-    return;
-  }
-  google.accounts.id.initialize({
-    client_id: "657693373316-h542pdjjlmu0agql4l95bmsb8sfnijf4.apps.googleusercontent.com",
-    callback: (resp) => {
-      handleGoogleCredential(resp.credential)
-        .catch((e) => showError("Masuk dengan Google gagal: " + (e.message || e.code || "")));
-    }
-  });
-  google.accounts.id.prompt((n) => {
-    if (n.isNotDisplayed() || n.isSkippedMoment()) {
-      showError("Pilihan akun Google tidak tampil. Coba lagi, atau izinkan popup/cookie pihak ketiga.");
-    }
-  });
+  setGoogleLoading(true);
+  const provider = googleProvider();
+  const current = auth.currentUser;
+  const oldUid = current && current.isAnonymous ? current.uid : null;
+  // Popup dibuka SEKARANG, sinkron dari ketukan pengguna, agar tidak
+  // dianggap popup tak diminta dan diblokir browser.
+  const attempt = oldUid
+    ? linkWithPopup(current, provider)
+    : signInWithPopup(auth, provider);
+  attempt
+    .then(() => finishGoogleSignIn())
+    .catch(async (e) => {
+      const code = e && e.code || "";
+      if (code === "auth/credential-already-in-use" || code === "auth/email-already-in-use") {
+        const credential = GoogleAuthProvider.credentialFromError(e);
+        if (credential) {
+          await mergeGuestIntoGoogle(credential, oldUid);
+          await finishGoogleSignIn();
+          return;
+        }
+      }
+      if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+        // Popup diblokir: lanjut satu halaman penuh ke pilihan akun Google.
+        toast("Membuka pilihan akun Google…");
+        if (oldUid) await linkWithRedirect(current, provider);
+        else await signInWithRedirect(auth, provider);
+        return; // halaman berpindah; spinner tetap berputar
+      }
+      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/user-cancelled") {
+        toast("Login dibatalkan. Ketuk lagi bila mau masuk.");
+        return;
+      }
+      toast("Login Google belum berhasil. Coba ketuk lagi.");
+    })
+    .catch(() => toast("Login Google belum berhasil. Coba ketuk lagi."))
+    .finally(() => setGoogleLoading(false));
 }
 $("googleBtn").addEventListener("click", startGoogleSignIn);
 $("identityCard").addEventListener("click", openSettings);
@@ -916,14 +967,26 @@ $("myGroups").addEventListener("click", (e) => {
   // Layar awal disembunyikan sampai sesi tersimpan selesai dimuat,
   // supaya akun Google tidak berkedip tampil sebagai Tamu dulu.
   $("home").style.visibility = "hidden";
-  await authReady;
-  renderIdentity();
-  if (!urlRoom) { $("home").style.visibility = ""; return; }
+  showLoading(urlRoom ? "Masuk grup…" : "Memuat…");
+  try {
+    // Hasil login Google cara redirect (cadangan bila popup diblokir).
+    if (configured) {
+      const result = await getRedirectResult(auth).catch(() => null);
+      if (result && result.user && !result.user.isAnonymous) {
+        setTimeout(() => toast("Masuk dengan Google berhasil."), 300);
+      }
+    }
+    await authReady;
+    renderIdentity();
+    if (!urlRoom) { $("home").style.visibility = ""; return; }
   $("joinCode").value = urlRoom;
   // Klik link grup = langsung masuk ruang chat, tanpa halaman utama
   // dan tanpa form nama. Tamu baru diberi nama otomatis.
-  const ok = await joinRoom(urlRoom);
-  if (ok !== true) $("home").style.visibility = "";
+    const ok = await joinRoom(urlRoom);
+    if (ok !== true) $("home").style.visibility = "";
+  } finally {
+    hideLoading();
+  }
 })();
 
 /* ---------------- PWA ---------------- */

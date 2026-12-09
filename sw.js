@@ -1,4 +1,4 @@
-// ChatGrup 1.0.7 — link grup langsung masuk chat
+// ChatGrup 1.0.8 — login Google popup + loading berputar di tengah
 // Selalu ambil versi terbaru dari server; cache hanya cadangan offline.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
