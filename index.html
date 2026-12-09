@@ -33,6 +33,7 @@
 
 <!-- Layar awal: buat / gabung room -->
 <section id="home" class="screen">
+  <button id="homeSettingsBtn" class="icon-btn gear-home" title="Pengaturan" aria-label="Pengaturan">⚙️</button>
   <div class="home-card">
     <div class="logo">RC</div>
     <h1>ChatGrup</h1>
@@ -70,6 +71,7 @@
     </div>
     <button id="membersBtn" class="icon-btn" title="Anggota grup">👥</button>
     <button id="shareBtn" class="icon-btn" title="Salin / bagikan link grup">🔗</button>
+    <button id="settingsBtn" class="icon-btn" title="Pengaturan" aria-label="Pengaturan">⚙️</button>
   </header>
 
   <div id="pinnedBar" hidden></div>
@@ -85,6 +87,30 @@
     <button id="sendBtn" type="submit" title="Kirim">➤</button>
   </form>
 </section>
+
+<!-- Panel Pengaturan (gerigi) -->
+<div id="settingsOverlay" hidden>
+  <div class="settings-card" role="dialog" aria-label="Pengaturan">
+    <div class="settings-head">
+      <h2>⚙️ Pengaturan</h2>
+      <button id="settingsCloseBtn" class="settings-close" title="Tutup" aria-label="Tutup">✕</button>
+    </div>
+    <div class="settings-profile">
+      <div class="avatar" id="settingsAvatar">RC</div>
+      <div class="header-text">
+        <div id="settingsName">Pengguna ChatGrup</div>
+        <div id="settingsSub">Chat grup lewat link</div>
+      </div>
+    </div>
+    <nav class="settings-menu">
+      <a href="privacy.html">🔒 Kebijakan Privasi</a>
+      <a href="terms.html">📄 Syarat Penggunaan</a>
+      <a href="delete-data.html">🗑️ Hapus Akun / Data</a>
+    </nav>
+    <div class="settings-version">ChatGrup versi 1.0.0</div>
+    <button id="logoutBtn" class="settings-logout">Keluar</button>
+  </div>
+</div>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="config.js"></script>
