@@ -34,6 +34,7 @@ let db, auth, uid;
 let roomCode = null, myName = "", groupName = "";
 let presenceRef = null, typingTimer = null, lastTypingSent = 0;
 let onlineNames = [], typingNames = [];
+let isAdmin = false;
 
 function showError(msg) {
   const el = $("homeError");
@@ -85,6 +86,7 @@ async function createRoom() {
     await ensureAuth();
     const code = randomCode();
     await set(ref(db, `rooms/${code}/meta`), { name: group, owner: uid, createdAt: Date.now() });
+    isAdmin = true;
     enterRoom(code, name, group);
     toast("Grup dibuat! Ketuk 🔗 untuk bagikan link.");
   } catch (e) {
@@ -103,6 +105,7 @@ async function joinRoom(code) {
     await ensureAuth();
     const snap = await get(ref(db, `rooms/${code}/meta`));
     if (!snap.exists()) { showError("Grup tidak ditemukan. Periksa lagi link/kodenya."); return; }
+    isAdmin = snap.val().owner === uid;
     enterRoom(code, name, snap.val().name || "Grup Chat");
   } catch (e) {
     showError(e.message || "Gagal gabung grup.");
@@ -119,16 +122,39 @@ function updateSub() {
   $("groupSub").textContent = sub;
 }
 
-function addBubble(msg) {
+function addBubble(msg, msgId) {
   const mine = msg.uid === uid;
   const div = document.createElement("div");
   div.className = "bubble " + (mine ? "mine" : "theirs");
+  if (msgId) div.id = "msg-" + msgId;
+  let body = "";
+  if (msg.fileData && (msg.fileType || "").startsWith("image/")) {
+    body += `<img class="chat-img" src="${msg.fileData}" alt="${esc(msg.fileName || "foto")}">`;
+  } else if (msg.fileData) {
+    body += `<a class="file-link" href="${msg.fileData}" download="${esc(msg.fileName || "file")}">📄 ${esc(msg.fileName || "Unduh file")}</a>`;
+  }
+  if (msg.text) body += `<div>${esc(msg.text).replace(/\n/g, "<br>")}</div>`;
   div.innerHTML =
     (mine ? "" : `<div class="sender" style="color:${colorFor(msg.name)}">${esc(msg.name)}</div>`) +
-    `<div>${esc(msg.text).replace(/\n/g, "<br>")}</div>` +
-    `<div class="meta">${fmtTime(msg.ts)}${mine ? " ✓✓" : ""}</div>`;
+    body +
+    `<div class="meta">${fmtTime(msg.ts)}${mine ? " ✓✓" : ""}` +
+    (isAdmin ? `<button class="pin-btn" title="Pin pesan ini di atas">📌</button>` : "") +
+    `</div>`;
+  const pinBtn = div.querySelector(".pin-btn");
+  if (pinBtn) pinBtn.addEventListener("click", () => pinMessage(msg, msgId));
   $("messages").appendChild(div);
   $("messages").scrollTop = $("messages").scrollHeight;
+}
+
+async function pinMessage(msg, msgId) {
+  try {
+    await set(ref(db, `rooms/${roomCode}/pinned`), {
+      msgId: msgId || "", name: msg.name,
+      text: msg.text || ("📄 " + (msg.fileName || "file")),
+      ts: msg.ts, by: myName
+    });
+    toast("Pesan dipin di atas 📌");
+  } catch { toast("Gagal memin pesan."); }
 }
 
 function enterRoom(code, name, group) {
@@ -157,7 +183,24 @@ function enterRoom(code, name, group) {
 
   // Riwayat + pesan baru (200 terakhir)
   const msgs = query(ref(db, `rooms/${code}/messages`), limitToLast(200));
-  onChildAdded(msgs, (snap) => addBubble(snap.val()));
+  onChildAdded(msgs, (snap) => addBubble(snap.val(), snap.key));
+  onValue(ref(db, `rooms/${code}/pinned`), (snap) => {
+    const bar = $("pinnedBar");
+    const p = snap.val();
+    if (!p) { bar.hidden = true; return; }
+    bar.hidden = false;
+    bar.innerHTML = `📌 <b>${esc(p.name)}:</b> ${esc(p.text)}` +
+      (isAdmin ? ` <button class="pin-btn" id="unpinBtn" title="Lepas pin">✕</button>` : "");
+    bar.onclick = () => {
+      const el = document.getElementById("msg-" + p.msgId);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    const unpin = document.getElementById("unpinBtn");
+    if (unpin) unpin.onclick = async (e) => {
+      e.stopPropagation();
+      await set(ref(db, `rooms/${code}/pinned`), null).catch(() => {});
+    };
+  });
 }
 
 function leaveRoom() {
@@ -184,6 +227,29 @@ $("createBtn").addEventListener("click", createRoom);
 $("joinBtn").addEventListener("click", () => joinRoom(parseRoomInput($("joinCode").value)));
 $("backBtn").addEventListener("click", leaveRoom);
 $("shareBtn").addEventListener("click", shareLink);
+
+$("attachBtn").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file || !roomCode) return;
+  if (file.size > 2 * 1024 * 1024) { toast("File maksimal 2 MB."); return; }
+  toast("Mengunggah file…");
+  const dataUrl = await new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  }).catch(() => null);
+  if (!dataUrl) { toast("File gagal dibaca."); return; }
+  try {
+    await push(ref(db, `rooms/${roomCode}/messages`), {
+      name: myName, text: "", uid, ts: Date.now(),
+      fileName: file.name.slice(0, 100), fileType: file.type.slice(0, 60),
+      fileData: dataUrl
+    });
+  } catch { toast("Unggah file gagal, coba lagi."); }
+});
 
 $("sendForm").addEventListener("submit", async (e) => {
   e.preventDefault();

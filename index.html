@@ -53,10 +53,13 @@
     <button id="shareBtn" class="icon-btn" title="Salin / bagikan link grup">🔗</button>
   </header>
 
+  <div id="pinnedBar" hidden></div>
   <div id="messages"></div>
   <div id="toast" hidden></div>
 
   <form id="sendForm">
+    <button id="attachBtn" type="button" title="Unggah file">📎</button>
+    <input id="fileInput" type="file" hidden>
     <input id="msgInput" maxlength="1000" placeholder="Ketik pesan…" autocomplete="off">
     <button id="sendBtn" type="submit" title="Kirim">➤</button>
   </form>
