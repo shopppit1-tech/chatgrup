@@ -174,6 +174,12 @@ function enterRoom(code, name, group) {
   roomCode = code; myName = name; groupName = group;
   localStorage.setItem("ruangchat_room", code);
   localStorage.setItem("ruangchat_name", name);
+  try {
+    const mine = JSON.parse(localStorage.getItem("ruangchat_groups") || "[]")
+      .filter((g) => g.code !== code);
+    mine.unshift({ code, name: group });
+    localStorage.setItem("ruangchat_groups", JSON.stringify(mine.slice(0, 20)));
+  } catch {}
   history.replaceState(null, "", "?room=" + code);
   $("home").hidden = true;
   $("chat").hidden = false;
@@ -374,6 +380,19 @@ $("msgInput").addEventListener("input", () => {
   clearTimeout(typingTimer);
   typingTimer = setTimeout(() => setTyping(false), 1800);
 });
+
+// Daftar grup saya di halaman depan
+try {
+  const mine = JSON.parse(localStorage.getItem("ruangchat_groups") || "[]");
+  if (mine.length) {
+    $("myGroups").innerHTML = '<label>Grup saya — ketuk untuk masuk lagi</label>' +
+      mine.map((g) =>
+        `<button class="my-group" data-code="${esc(g.code)}"><span class="avatar">${initials(g.name)}</span>${esc(g.name)}</button>`
+      ).join("");
+    $("myGroups").querySelectorAll(".my-group").forEach((btn) =>
+      btn.addEventListener("click", () => joinRoom(btn.dataset.code)));
+  }
+} catch {}
 
 // Nama tersimpan + link room langsung
 $("myName").value = localStorage.getItem("ruangchat_name") || "";
