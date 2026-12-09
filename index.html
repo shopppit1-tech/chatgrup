@@ -110,10 +110,26 @@
       <a href="terms.html">📄 Syarat Penggunaan</a>
       <a href="delete-data.html">🗑️ Hapus Akun / Data</a>
     </nav>
-    <div class="settings-version" id="settingsVersion">ChatGrup versi 1.0.1</div>
+    <div class="settings-version" id="settingsVersion">ChatGrup versi 1.0.2</div>
     <button id="settingsGoogleBtn" class="settings-action" type="button" hidden>Masuk dengan Google</button>
     <button id="leaveGroupBtn" class="settings-action" type="button" hidden>Keluar dari Grup</button>
+    <div id="deleteGroupBox" hidden>
+      <button id="deleteGroupBtn" class="settings-delete" type="button">🗑️ Hapus Grup Ini</button>
+      <p class="settings-danger-note">Hanya admin yang bisa menghapus grup. Semua pesan dan anggota akan hilang permanen.</p>
+    </div>
     <button id="signOutBtn" class="settings-logout" type="button" hidden>Keluar Akun Google</button>
+  </div>
+</div>
+
+<!-- Konfirmasi hapus grup -->
+<div id="deleteOverlay" hidden>
+  <div class="settings-card" role="alertdialog" aria-label="Hapus grup">
+    <div class="settings-head">
+      <h2>🗑️ Hapus Grup?</h2>
+    </div>
+    <p class="delete-text" id="deleteText">Grup ini akan dihapus permanen.</p>
+    <button id="deleteCancelBtn" class="settings-action" type="button">Batal</button>
+    <button id="deleteConfirmBtn" class="settings-delete" type="button">Hapus Permanen</button>
   </div>
 </div>
 
