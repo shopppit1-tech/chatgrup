@@ -1,8 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getAuth, signInAnonymously, GoogleAuthProvider, signInWithCredential,
-  signInWithPopup, linkWithPopup, signInWithRedirect, linkWithRedirect,
-  getRedirectResult, onAuthStateChanged, setPersistence,
+  linkWithCredential, getRedirectResult, onAuthStateChanged, setPersistence,
   browserLocalPersistence, signOut
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
@@ -13,7 +12,7 @@ import {
 const $ = (id) => document.getElementById(id);
 const cfg = window.RUANG_CHAT_FIREBASE || {};
 const configured = cfg.apiKey && cfg.databaseURL && cfg.projectId;
-const APP_VERSION = "1.0.8";
+const APP_VERSION = "1.0.9";
 
 const NAME_COLORS = ["#b45309", "#1d4ed8", "#be185d", "#047857", "#7c3aed", "#c2410c", "#0e7490", "#a21caf"];
 const colorFor = (name) => {
@@ -570,55 +569,13 @@ $("membersBtn").addEventListener("click", () => {
 });
 
 /* ---------------- Masuk dengan Google ----------------
-   Cara lama memakai One Tap GIS (google.accounts.id.prompt) yang di
-   Chrome HP sering tidak tampil sama sekali (diblokir FedCM/cookie
-   pihak ketiga/cooldown), sehingga pengguna hanya melihat error.
-   Sekarang memakai popup Firebase Auth langsung dari ketukan tombol:
-   pilihan akun Google selalu tampil. Bila popup diblokir browser,
-   otomatis jatuh ke redirect satu halaman penuh. Tamu yang sudah di
-   dalam grup ditautkan (linkWithPopup) sehingga uid dan status admin
-   tetap sama — tidak dobel, tidak tetap tamu. */
-function googleProvider() {
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
-  return provider;
-}
-
-async function finishGoogleSignIn() {
-  // onAuthStateChanged memperbarui identitas di semua tempat.
-  toast("Masuk dengan Google berhasil.");
-  if (roomCode) {
-    const el = document.createElement("div");
-    el.className = "system-msg";
-    el.innerHTML = `Kamu sekarang masuk sebagai <b>${esc(myName() || "pengguna Google")}</b>.`;
-    $("messages").appendChild(el);
-    $("messages").scrollTop = $("messages").scrollHeight;
-  }
-}
-
-// Akun Google sudah punya uid sendiri: hapus catatan tamu lama selagi
-// masih berhak, masuk dengan kredensial Google, catat ulang anggota.
-async function mergeGuestIntoGoogle(credential, oldUid) {
-  let joinedAt = null;
-  if (roomCode && oldUid) {
-    try {
-      const prev = await get(ref(db, `rooms/${roomCode}/members/${oldUid}`));
-      joinedAt = prev.val()?.joinedAt || null;
-      await set(ref(db, `rooms/${roomCode}/members/${oldUid}`), null);
-      await set(ref(db, `rooms/${roomCode}/presence/${oldUid}`), null);
-    } catch {}
-  }
-  await signInWithCredential(auth, credential);
-  uid = auth.currentUser.uid;
-  if (roomCode) {
-    const name = (auth.currentUser.displayName || "Pengguna Google").slice(0, 30);
-    await set(ref(db, `rooms/${roomCode}/members/${uid}`), {
-      name, joinedAt: joinedAt || Date.now(), lastSeen: Date.now()
-    }).catch(() => {});
-    if (ownerUid === oldUid) ownerUid = null;
-  }
-}
-
+   Popup Google langsung dari chatgrup.my.id (lihat startGoogleSignIn),
+   tanpa halaman firebaseapp.com. */
+// Popup pilihan akun dibuka LANGSUNG oleh Google dari chatgrup.my.id
+// (Google Identity Services), bukan lewat halaman authDomain Firebase,
+// sehingga layar masuk menampilkan ChatGrup/chatgrup.my.id — bukan
+// alamat firebaseapp.com. Token Google lalu ditukar jadi sesi Firebase;
+// tamu ditautkan (linkWithCredential) agar uid/status admin tetap sama.
 function startGoogleSignIn() {
   showError("");
   if (googleLoading) return;
@@ -627,42 +584,47 @@ function startGoogleSignIn() {
     toast("Masuk dengan Google butuh koneksi aman (HTTPS).");
     return;
   }
+  if (!window.google || !google.accounts || !google.accounts.oauth2) {
+    toast("Tombol Google belum termuat, coba ketuk lagi sebentar.");
+    return;
+  }
   setGoogleLoading(true);
-  const provider = googleProvider();
   const current = auth.currentUser;
   const oldUid = current && current.isAnonymous ? current.uid : null;
-  // Popup dibuka SEKARANG, sinkron dari ketukan pengguna, agar tidak
-  // dianggap popup tak diminta dan diblokir browser.
-  const attempt = oldUid
-    ? linkWithPopup(current, provider)
-    : signInWithPopup(auth, provider);
-  attempt
-    .then(() => finishGoogleSignIn())
-    .catch(async (e) => {
-      const code = e && e.code || "";
-      if (code === "auth/credential-already-in-use" || code === "auth/email-already-in-use") {
-        const credential = GoogleAuthProvider.credentialFromError(e);
-        if (credential) {
-          await mergeGuestIntoGoogle(credential, oldUid);
-          await finishGoogleSignIn();
-          return;
+  let settled = false;
+  const done = () => { if (!settled) { settled = true; setGoogleLoading(false); } };
+  const client = google.accounts.oauth2.initTokenClient({
+    client_id: cfg.googleClientId,
+    scope: "openid email profile",
+    prompt: "select_account",
+    callback: async (resp) => {
+      try {
+        if (!resp || !resp.access_token) throw new Error("no-token");
+        const credential = GoogleAuthProvider.credential(null, resp.access_token);
+        try {
+          if (oldUid) await linkWithCredential(current, credential);
+          else await signInWithCredential(auth, credential);
+        } catch (e) {
+          const code = e && e.code || "";
+          if (code === "auth/credential-already-in-use" || code === "auth/email-already-in-use") {
+            await mergeGuestIntoGoogle(credential, oldUid);
+          } else throw e;
         }
-      }
-      if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
-        // Popup diblokir: lanjut satu halaman penuh ke pilihan akun Google.
-        toast("Membuka pilihan akun Google…");
-        if (oldUid) await linkWithRedirect(current, provider);
-        else await signInWithRedirect(auth, provider);
-        return; // halaman berpindah; spinner tetap berputar
-      }
-      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/user-cancelled") {
-        toast("Login dibatalkan. Ketuk lagi bila mau masuk.");
-        return;
-      }
-      toast("Login Google belum berhasil. Coba ketuk lagi.");
-    })
-    .catch(() => toast("Login Google belum berhasil. Coba ketuk lagi."))
-    .finally(() => setGoogleLoading(false));
+        await finishGoogleSignIn();
+      } catch (e) {
+        toast("Login Google belum berhasil. Coba ketuk lagi.");
+      } finally { done(); }
+    },
+    error_callback: (err) => {
+      done();
+      const type = err && err.type || "";
+      if (type === "popup_closed") toast("Login dibatalkan. Ketuk lagi bila mau masuk.");
+      else if (type === "popup_failed_to_open") toast("Popup Google terblokir browser. Izinkan popup lalu ketuk lagi.");
+      else toast("Login Google belum berhasil. Coba ketuk lagi.");
+    }
+  });
+  // Dibuka sinkron dari ketukan pengguna agar tidak diblokir browser.
+  client.requestAccessToken({ prompt: "select_account" });
 }
 $("googleBtn").addEventListener("click", startGoogleSignIn);
 $("identityCard").addEventListener("click", openSettings);
