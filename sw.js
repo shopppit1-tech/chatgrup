@@ -1,4 +1,4 @@
-// ChatGrup 1.0.3 — perbaikan klik hapus grup
+// ChatGrup 1.0.4 — perbaikan klik hapus grup
 // Selalu ambil versi terbaru dari server; cache hanya cadangan offline.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {

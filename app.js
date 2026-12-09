@@ -12,7 +12,7 @@ import {
 const $ = (id) => document.getElementById(id);
 const cfg = window.RUANG_CHAT_FIREBASE || {};
 const configured = cfg.apiKey && cfg.databaseURL && cfg.projectId;
-const APP_VERSION = "1.0.3";
+const APP_VERSION = "1.0.4";
 
 const NAME_COLORS = ["#b45309", "#1d4ed8", "#be185d", "#047857", "#7c3aed", "#c2410c", "#0e7490", "#a21caf"];
 const colorFor = (name) => {
@@ -156,11 +156,21 @@ function renderIdentity() {
     card.hidden = false;
     card.innerHTML =
       avatarHTML(googleUser.name, googleUser.photo) +
-      `<div class="header-text"><div class="identity-name">${esc(googleUser.name)}</div>` +
-      `<div class="identity-sub">${esc(googleUser.email || "Masuk dengan Google")}</div></div>` +
-      `<button id="identityOutBtn" class="identity-out" type="button">Keluar</button>`;
-    $("identityOutBtn").addEventListener("click", signOutGoogle);
+      `<span class="header-text"><span class="identity-name">${esc(googleUser.name)}</span>` +
+      `<span class="identity-sub">${esc(googleUser.email || "Masuk dengan Google")}</span>` +
+      `<span class="identity-hint">Ketuk untuk profil &amp; grup saya</span></span>` +
+      `<span class="identity-chevron">›</span>`;
     $("googleBtn").hidden = true;
+    $("nameField").hidden = true;
+  } else if (guestName()) {
+    card.hidden = false;
+    card.innerHTML =
+      avatarHTML(guestName(), "") +
+      `<span class="header-text"><span class="identity-name">${esc(guestName())}</span>` +
+      `<span class="identity-sub">Tamu</span>` +
+      `<span class="identity-hint">Ketuk untuk profil &amp; grup saya</span></span>` +
+      `<span class="identity-chevron">›</span>`;
+    $("googleBtn").hidden = false;
     $("nameField").hidden = true;
   } else {
     card.hidden = true;
@@ -573,6 +583,7 @@ function startGoogleSignIn() {
   });
 }
 $("googleBtn").addEventListener("click", startGoogleSignIn);
+$("identityCard").addEventListener("click", openSettings);
 
 /* ---------------- Pengaturan (gerigi) ---------------- */
 function renderSettings() {
@@ -592,7 +603,7 @@ function renderSettings() {
   $("signOutBtn").hidden = !googleUser;
   $("settingsVersion").textContent = "ChatGrup versi " + APP_VERSION;
 }
-function openSettings() { renderSettings(); $("settingsOverlay").hidden = false; }
+function openSettings() { renderSettings(); renderMyGroups(); $("settingsOverlay").hidden = false; }
 function closeSettings() { $("settingsOverlay").hidden = true; }
 $("settingsBtn").addEventListener("click", openSettings);
 $("homeSettingsBtn").addEventListener("click", openSettings);
@@ -626,7 +637,7 @@ function openDeleteConfirm(code, name) {
   $("deleteConfirmBtn").textContent = "Hapus Permanen";
   $("deleteOverlay").hidden = false;
 }
-function closeDeleteConfirm() { $("deleteOverlay").hidden = true; pendingDelete = null; }
+function closeDeleteConfirm() { $("deleteOverlay").hidden = true; pendingDelete = null; openSettings(); }
 $("deleteGroupBtn").addEventListener("click", () => openDeleteConfirm());
 $("deleteCancelBtn").addEventListener("click", closeDeleteConfirm);
 $("deleteOverlay").addEventListener("click", (e) => {
@@ -675,8 +686,8 @@ async function deleteGroup() {
       goHomeWithNotice(`Grup "${name}" sudah dihapus permanen.`);
     } else {
       deletingRoom = false;
-      closeDeleteConfirm();
-      renderMyGroups();
+      $("deleteOverlay").hidden = true;
+      openSettings();
       showError(`Grup "${name}" sudah dihapus permanen.`);
       toast(`Grup "${name}" sudah dihapus.`);
     }
@@ -755,6 +766,7 @@ $("myName").addEventListener("input", () => {
   const n = guestName();
   if (n) localStorage.setItem("ruangchat_name", n);
 });
+$("myName").addEventListener("change", renderIdentity);
 
 /* ---------------- Daftar "Grup saya" ----------------
    Satu grup satu entri (anti-dobel), tiap entri ada keterangan pembeda:
@@ -778,10 +790,12 @@ function myGroupsList() {
 function renderMyGroups() {
   const box = $("myGroups");
   const mine = myGroupsList();
-  if (!mine.length) { box.innerHTML = ""; return; }
-  // Tampil maks 2 agar layar awal muat satu layar HP tanpa digeser.
-  const shown = mine.slice(0, 2);
-  box.innerHTML = '<label>Grup saya — ketuk untuk masuk lagi</label>' +
+  if (!mine.length) {
+    box.innerHTML = '<p class="my-groups-empty">Belum ada grup tersimpan. Buat grup atau gabung lewat link, grupnya akan tampil di sini.</p>';
+    return;
+  }
+  const shown = mine;
+  box.innerHTML =
     shown.map((g) =>
       `<div class="my-group-row" data-code="${esc(g.code)}">` +
       `<button class="my-group" data-code="${esc(g.code)}" type="button">` +
@@ -790,13 +804,11 @@ function renderMyGroups() {
       `<span class="my-group-sub" data-sub="${esc(g.code)}">Kode ${esc(g.code)}${g.owner ? " · Admin" : ""}</span></span>` +
       `</button>` +
       ((g.owner || googleUser)
-        ? `<button class="my-group-menu" data-del="${esc(g.code)}" data-name="${esc(g.name)}" type="button" title="Hapus grup ini" aria-label="Hapus grup ${esc(g.name)}">⋮</button>`
+        ? `<button class="my-group-menu" data-del="${esc(g.code)}" data-name="${esc(g.name)}" type="button" title="Hapus grup ini" aria-label="Hapus grup ${esc(g.name)}">🗑️ Hapus</button>`
         : "") +
       `</div>`
     ).join("") +
-    (mine.length > shown.length
-      ? `<div class="my-groups-more">+${mine.length - shown.length} grup lain tersimpan</div>`
-      : "");
+    "";
   // Klik ditangani delegasi di bawah (sekali pasang), jadi tombol
   // hasil render ulang selalu bisa diklik.
   // Lengkapi keterangan dari server + bersihkan grup yang sudah terhapus.
@@ -836,7 +848,7 @@ $("myGroups").addEventListener("click", (e) => {
     return;
   }
   const entry = e.target.closest(".my-group");
-  if (entry) joinRoom(entry.dataset.code);
+  if (entry) { closeSettings(); joinRoom(entry.dataset.code); }
 });
 
 /* ---------------- Mulai: tunggu sesi, baru masuk grup ---------------- */

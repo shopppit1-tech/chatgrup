@@ -123,8 +123,8 @@ button { cursor: pointer; font-family: inherit; }
 #myGroups .my-group{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:10px 14px;border:1.5px solid #bbf7d0;border-radius:14px;background:#f0fdf4;font-size:15px;font-weight:600;color:#14532d;cursor:pointer;text-align:left}
 #myGroups .my-group .avatar{width:38px;height:38px;font-size:14px;flex:none}
 .my-group-text{flex:1;min-width:0}
-.my-group-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.my-group-sub{font-size:12.5px;font-weight:500;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.my-group-name{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.my-group-sub{display:block;font-size:12.5px;font-weight:500;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .my-group-menu{flex:none;width:44px;border:1.5px solid #fecaca;border-radius:14px;background:#fef2f2;color:#b91c1c;font-size:18px;font-weight:800}
 
 /* ---------- Pengaturan (gerigi) ---------- */
@@ -228,3 +228,14 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .settings-delete,.settings-action,.settings-logout,.members-delete{min-height:48px}
 #deleteError{margin-bottom:12px;text-align:left}
 .gear-home{z-index:6}
+
+/* 1.0.4: Grup saya di dalam Profil, layar awal bersih */
+.identity-card{width:100%;font:inherit;text-align:left;cursor:pointer}
+.identity-card .header-text{min-width:0}
+.identity-name,.identity-sub,.identity-hint{display:block}
+.identity-hint{font-size:12px;color:#16a34a;font-weight:600;margin-top:1px}
+.identity-chevron{flex:none;font-size:26px;color:#16a34a;font-weight:700;padding:0 4px}
+.profile-groups-head{font-size:13px;font-weight:700;color:#14532d;margin:2px 0 8px;text-transform:uppercase;letter-spacing:.04em}
+#myGroups{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.my-groups-empty{font-size:13.5px;color:#6b7280;line-height:1.45;margin:0}
+.my-group-menu{width:auto;padding:0 12px;font-size:13.5px;white-space:nowrap}

@@ -39,7 +39,7 @@
     <h1>ChatGrup</h1>
     <p class="tagline">Buat grup, bagikan linknya, anggota langsung bisa chat.</p>
 
-    <div id="identityCard" class="identity-card" hidden></div>
+    <button id="identityCard" class="identity-card" type="button" title="Profil & grup saya" hidden></button>
     <button id="googleBtn" class="google-btn" type="button"><span class="g-mark">G</span> Masuk dengan Google</button>
     <div id="nameField">
       <label for="myName">Atau masuk sebagai tamu — nama kamu</label>
@@ -50,8 +50,6 @@
     <label for="groupName">Nama grup</label>
     <input id="groupName" maxlength="50" placeholder="Mis. Grup Keluarga">
     <button id="createBtn" class="primary" type="button">Buat Grup &amp; Dapat Link</button>
-
-    <div id="myGroups"></div>
 
     <div class="divider"><span>atau gabung grup</span></div>
     <label for="joinCode">Kode / link grup</label>
@@ -96,7 +94,7 @@
 <div id="settingsOverlay" hidden>
   <div class="settings-card" role="dialog" aria-label="Pengaturan">
     <div class="settings-head">
-      <h2>⚙️ Pengaturan</h2>
+      <h2>👤 Profil &amp; Pengaturan</h2>
       <button id="settingsCloseBtn" class="settings-close" title="Tutup" aria-label="Tutup">✕</button>
     </div>
     <div class="settings-profile">
@@ -106,12 +104,14 @@
         <div id="settingsSub">Chat grup lewat link</div>
       </div>
     </div>
+    <div class="profile-groups-head">Grup saya</div>
+    <div id="myGroups"></div>
     <nav class="settings-menu">
       <a href="privacy.html">🔒 Kebijakan Privasi</a>
       <a href="terms.html">📄 Syarat Penggunaan</a>
       <a href="delete-data.html">🗑️ Hapus Akun / Data</a>
     </nav>
-    <div class="settings-version" id="settingsVersion">ChatGrup versi 1.0.3</div>
+    <div class="settings-version" id="settingsVersion">ChatGrup versi 1.0.4</div>
     <button id="settingsGoogleBtn" class="settings-action" type="button" hidden>Masuk dengan Google</button>
     <button id="leaveGroupBtn" class="settings-action" type="button" hidden>Keluar dari Grup</button>
     <div id="deleteGroupBox" hidden>
