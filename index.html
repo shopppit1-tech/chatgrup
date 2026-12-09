@@ -4,13 +4,13 @@
 <meta charset="UTF-8">
 <script>if(location.protocol==="http:"&&location.hostname==="chatgrup.my.id")location.replace("https://"+location.host+location.pathname+location.search+location.hash);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ChatGrup — Chat Grup Online Lewat Link, Tanpa Login</title>
+<title>ChatGrup — Chat Grup Online Lewat Link</title>
 <meta name="description" content="ChatGrup: buat grup chat online gratis lewat link seperti Telegram. Bagikan link, anggota langsung masuk dan chat real-time tanpa login. Bisa pin pesan, unggah file, dan diinstal sebagai aplikasi.">
 <meta name="keywords" content="chat grup online, grup chat lewat link, chatgrup, ruang chat, chat grup tanpa login, aplikasi chat grup">
 <link rel="canonical" href="https://chatgrup.my.id/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ChatGrup">
-<meta property="og:title" content="ChatGrup — Chat Grup Online Lewat Link, Tanpa Login">
+<meta property="og:title" content="ChatGrup — Chat Grup Online Lewat Link">
 <meta property="og:description" content="Buat grup chat gratis, bagikan link, anggota langsung masuk dan chat real-time. Tanpa login, bisa pin pesan dan unggah file.">
 <meta property="og:url" content="https://chatgrup.my.id/">
 <meta property="og:image" content="https://chatgrup.my.id/icons/icon-512.png">
@@ -35,27 +35,30 @@
 <section id="home" class="screen">
   <button id="homeSettingsBtn" class="icon-btn gear-home" title="Pengaturan" aria-label="Pengaturan">⚙️</button>
   <div class="home-card">
-    <div class="logo">RC</div>
+    <div class="logo">💬</div>
     <h1>ChatGrup</h1>
-    <p class="tagline">Chat grup lewat link — tanpa login, cukup isi nama.</p>
+    <p class="tagline">Buat grup, bagikan linknya, anggota langsung bisa chat.</p>
 
-    <label for="myName">Nama kamu</label>
-    <input id="myName" maxlength="30" placeholder="Mis. Kusnul" autocomplete="name">
+    <div id="identityCard" class="identity-card" hidden></div>
+    <button id="googleBtn" class="google-btn" type="button"><span class="g-mark">G</span> Masuk dengan Google</button>
+    <div id="nameField">
+      <label for="myName">Atau masuk sebagai tamu — nama kamu</label>
+      <input id="myName" maxlength="30" placeholder="Mis. Kusnul" autocomplete="name">
+    </div>
 
-    <label for="groupName">Nama grup baru</label>
+    <div class="divider"><span>buat grup baru</span></div>
+    <label for="groupName">Nama grup</label>
     <input id="groupName" maxlength="50" placeholder="Mis. Grup Keluarga">
-    <button id="createBtn" class="primary">Buat Grup &amp; Dapat Link</button>
-    <button id="googleBtn" class="secondary" style="margin-top:10px">🔐 Masuk Admin dengan Google</button>
-    <p id="googleStatus" class="tagline" hidden></p>
-    <button id="installBtn" class="primary" hidden style="background:#14532d;margin-top:10px">⬇ Instal Aplikasi ChatGrup</button>
+    <button id="createBtn" class="primary" type="button">Buat Grup &amp; Dapat Link</button>
 
     <div id="myGroups"></div>
-    <div class="divider"><span>atau gabung grup</span></div>
 
+    <div class="divider"><span>atau gabung grup</span></div>
     <label for="joinCode">Kode / link grup</label>
     <input id="joinCode" placeholder="Tempel link atau kode grup">
-    <button id="joinBtn" class="secondary">Gabung Grup</button>
+    <button id="joinBtn" class="secondary" type="button">Gabung Grup</button>
 
+    <button id="installBtn" class="install-btn" type="button" hidden>⬇ Instal Aplikasi ChatGrup</button>
     <p id="homeError" class="error" hidden></p>
   </div>
 </section>
@@ -96,7 +99,7 @@
       <button id="settingsCloseBtn" class="settings-close" title="Tutup" aria-label="Tutup">✕</button>
     </div>
     <div class="settings-profile">
-      <div class="avatar" id="settingsAvatar">RC</div>
+      <div id="settingsAvatarWrap"></div>
       <div class="header-text">
         <div id="settingsName">Pengguna ChatGrup</div>
         <div id="settingsSub">Chat grup lewat link</div>
@@ -107,8 +110,10 @@
       <a href="terms.html">📄 Syarat Penggunaan</a>
       <a href="delete-data.html">🗑️ Hapus Akun / Data</a>
     </nav>
-    <div class="settings-version">ChatGrup versi 1.0.0</div>
-    <button id="logoutBtn" class="settings-logout">Keluar</button>
+    <div class="settings-version" id="settingsVersion">ChatGrup versi 1.0.1</div>
+    <button id="settingsGoogleBtn" class="settings-action" type="button" hidden>Masuk dengan Google</button>
+    <button id="leaveGroupBtn" class="settings-action" type="button" hidden>Keluar dari Grup</button>
+    <button id="signOutBtn" class="settings-logout" type="button" hidden>Keluar Akun Google</button>
   </div>
 </div>
 
