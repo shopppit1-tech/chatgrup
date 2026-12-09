@@ -234,7 +234,7 @@ function leaveRoom() {
 
 async function shareLink() {
   const link = roomLink(roomCode);
-  const text = `Gabung grup "${groupName}" di ChatGrup: ${link}`;
+  const text = `Gabung grup "${groupName}" di ChatGrup:`;
   if (navigator.share) {
     try { await navigator.share({ title: groupName, text, url: link }); return; }
     catch (e) { if (e.name === "AbortError") return; }
@@ -378,11 +378,13 @@ $("msgInput").addEventListener("input", () => {
 // Nama tersimpan + link room langsung
 $("myName").value = localStorage.getItem("ruangchat_name") || "";
 const urlRoom = parseRoomInput(location.search) || localStorage.getItem("ruangchat_room");
-if (urlRoom && $("myName").value) $("home").style.visibility = "hidden";
 if (urlRoom) {
+  $("home").style.visibility = "hidden";
   $("joinCode").value = urlRoom;
-  if ($("myName").value) joinRoom(urlRoom);
-  else showError("Kamu diundang ke grup. Isi nama lalu ketuk Gabung Grup.");
+  if (!$("myName").value) {
+    $("myName").value = "Anggota " + Math.floor(1000 + Math.random() * 9000);
+  }
+  joinRoom(urlRoom).then(() => { $("home").style.visibility = ""; });
 }
 
 // PWA: service worker + tombol instal
