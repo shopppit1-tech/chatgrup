@@ -12,7 +12,7 @@ import {
 const $ = (id) => document.getElementById(id);
 const cfg = window.RUANG_CHAT_FIREBASE || {};
 const configured = cfg.apiKey && cfg.databaseURL && cfg.projectId;
-const APP_VERSION = "1.0.5";
+const APP_VERSION = "1.0.6";
 
 const NAME_COLORS = ["#b45309", "#1d4ed8", "#be185d", "#047857", "#7c3aed", "#c2410c", "#0e7490", "#a21caf"];
 const colorFor = (name) => {
@@ -58,7 +58,11 @@ let deletingRoom = false; // true saat admin sendiri sedang menghapus grup
 
 const guestName = () => {
   const n = ($("myName").value || localStorage.getItem("ruangchat_name") || "").trim().slice(0, 30);
-  return isAutoGuestName(n) ? "" : n;
+  if (isAutoGuestName(n)) return "";
+  // Nama akun Google yang tersimpan versi lama bukan nama tamu:
+  // jangan tampil "Nama Google · Tamu" setelah sesi Google berakhir.
+  if (!googleUser && n && n === localStorage.getItem("ruangchat_google_name")) return "";
+  return n;
 };
 const myName = () => (googleUser ? googleUser.name : guestName());
 const isAdmin = () => (!!uid && !!ownerUid && uid === ownerUid) ||
@@ -123,7 +127,13 @@ if (configured) {
           photo: user.photoURL || ""
         }
       : null;
-    if (googleUser) localStorage.setItem("ruangchat_name", googleUser.name);
+    if (googleUser) {
+      localStorage.setItem("ruangchat_google_name", googleUser.name);
+      if (localStorage.getItem("ruangchat_name") === googleUser.name) {
+        localStorage.removeItem("ruangchat_name");
+      }
+      if ($("myName").value.trim() === googleUser.name) $("myName").value = "";
+    }
     renderIdentity();
     if (roomCode && uid) syncMemberAndPresence();
     if (!authSettled) { authSettled = true; authReadyResolve(user); }
@@ -181,6 +191,7 @@ function renderIdentity() {
   }
   // Tamu tidak bisa membuat grup: kolom buat grup hanya untuk akun Google.
   $("createBox").hidden = !googleUser;
+  $("createDivider").hidden = !googleUser;
   $("guestCreateBox").hidden = !!googleUser;
   updateHeaderSub();
   if (!$("settingsOverlay").hidden) renderSettings();
@@ -446,8 +457,13 @@ async function signOutGoogle() {
   if (presenceRef && uid && roomCode) {
     await set(presenceRef, { name: myName(), online: false, typing: false, lastSeen: Date.now() }).catch(() => {});
   }
+  const googleName = googleUser ? googleUser.name : "";
   try { await signOut(auth); } catch {}
   googleUser = null;
+  localStorage.removeItem("ruangchat_google_name");
+  if (googleName && localStorage.getItem("ruangchat_name") === googleName) {
+    localStorage.removeItem("ruangchat_name");
+  }
   localStorage.removeItem("ruangchat_room");
   location.href = location.pathname;
 }
@@ -591,7 +607,6 @@ function startGoogleSignIn() {
   });
 }
 $("googleBtn").addEventListener("click", startGoogleSignIn);
-$("googleCreateBtn").addEventListener("click", startGoogleSignIn);
 $("identityCard").addEventListener("click", openSettings);
 
 /* ---------------- Pengaturan (gerigi) ---------------- */
@@ -871,19 +886,20 @@ $("myGroups").addEventListener("click", (e) => {
     }
   } catch {}
   const saved = localStorage.getItem("ruangchat_name") || "";
-  $("myName").value = isAutoGuestName(saved) ? "" : saved;
-  if (isAutoGuestName(saved)) localStorage.removeItem("ruangchat_name");
+  const savedIsGoogleName = saved && saved === localStorage.getItem("ruangchat_google_name");
+  $("myName").value = isAutoGuestName(saved) || savedIsGoogleName ? "" : saved;
+  if (isAutoGuestName(saved) || savedIsGoogleName) localStorage.removeItem("ruangchat_name");
 
   renderMyGroups();
 
   const urlRoom = parseRoomInput(location.search) || localStorage.getItem("ruangchat_room");
-  if (!urlRoom) { renderIdentity(); return; }
-  $("joinCode").value = urlRoom;
-  // Layar awal disembunyikan hanya selama sesi + grup dimuat, supaya
-  // tidak berkedip dan tidak masuk sebagai tamu sebelum Google termuat.
+  // Layar awal disembunyikan sampai sesi tersimpan selesai dimuat,
+  // supaya akun Google tidak berkedip tampil sebagai Tamu dulu.
   $("home").style.visibility = "hidden";
   await authReady;
   renderIdentity();
+  if (!urlRoom) { $("home").style.visibility = ""; return; }
+  $("joinCode").value = urlRoom;
   if (myName()) {
     const ok = await joinRoom(urlRoom);
     if (ok !== true) $("home").style.visibility = "";

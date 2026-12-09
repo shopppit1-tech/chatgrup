@@ -1,4 +1,4 @@
-// ChatGrup 1.0.5 — tamu tidak bisa membuat grup
+// ChatGrup 1.0.6 — satu tombol Masuk Google, tanpa tampilan dobel
 // Selalu ambil versi terbaru dari server; cache hanya cadangan offline.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
