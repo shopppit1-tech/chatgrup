@@ -216,7 +216,7 @@ function forgetGroup(code) {
   if (localStorage.getItem("ruangchat_room") === code) {
     localStorage.removeItem("ruangchat_room");
   }
-  document.querySelectorAll(`#myGroups .my-group[data-code="${code}"]`)
+  document.querySelectorAll(`#myGroups .my-group-row[data-code="${code}"]`)
     .forEach((el) => el.remove());
 }
 
@@ -316,7 +316,7 @@ function enterRoom(code, group) {
   try {
     const mine = JSON.parse(localStorage.getItem("ruangchat_groups") || "[]")
       .filter((g) => g.code !== code);
-    mine.unshift({ code, name: group });
+    mine.unshift({ code, name: group, owner: !!uid && uid === ownerUid, lastActive: Date.now() });
     localStorage.setItem("ruangchat_groups", JSON.stringify(mine.slice(0, 20)));
   } catch {}
   history.replaceState(null, "", "?room=" + code);
@@ -443,7 +443,7 @@ $("membersBtn").addEventListener("click", () => {
         ? `<button id="membersDeleteBtn" class="members-delete" type="button">🗑️ Hapus Grup Ini</button>`
         : "");
     const delBtn = document.getElementById("membersDeleteBtn");
-    if (delBtn) delBtn.addEventListener("click", openDeleteConfirm);
+    if (delBtn) delBtn.addEventListener("click", () => openDeleteConfirm());
   }).catch(() => { panel.innerHTML = "<h3>👥 Anggota grup</h3><p class='members-note'>Gagal memuat anggota.</p>"; });
 });
 
@@ -559,18 +559,27 @@ $("leaveGroupBtn").addEventListener("click", leaveRoom);
 $("signOutBtn").addEventListener("click", signOutGoogle);
 
 /* ---------------- Hapus grup (khusus admin/pembuat grup) ---------------- */
-function openDeleteConfirm() {
-  if (!roomCode || !isAdmin()) return;
+let pendingDelete = null; // { code, name } grup yang akan dihapus
+function openDeleteConfirm(code, name) {
+  // Tanpa argumen = grup yang sedang dibuka (harus admin);
+  // dengan kode = dari daftar "Grup saya" (kepemilikan dicek ulang ke server).
+  const target = code
+    ? { code, name: name || "Grup Chat" }
+    : roomCode && isAdmin()
+      ? { code: roomCode, name: groupName }
+      : null;
+  if (!target) return;
+  pendingDelete = target;
   $("deleteText").innerHTML =
-    `Grup <b>${esc(groupName)}</b> akan dihapus <b>permanen</b>. ` +
+    `Grup <b>${esc(target.name)}</b> (kode ${esc(target.code)}) akan dihapus <b>permanen</b>. ` +
     `Semua pesan, foto/file, anggota, dan link grup ini akan hilang ` +
     `dan tidak bisa dikembalikan. Anggota lain tidak bisa masuk lagi.`;
   $("deleteConfirmBtn").disabled = false;
   $("deleteConfirmBtn").textContent = "Hapus Permanen";
   $("deleteOverlay").hidden = false;
 }
-function closeDeleteConfirm() { $("deleteOverlay").hidden = true; }
-$("deleteGroupBtn").addEventListener("click", openDeleteConfirm);
+function closeDeleteConfirm() { $("deleteOverlay").hidden = true; pendingDelete = null; }
+$("deleteGroupBtn").addEventListener("click", () => openDeleteConfirm());
 $("deleteCancelBtn").addEventListener("click", closeDeleteConfirm);
 $("deleteOverlay").addEventListener("click", (e) => {
   if (e.target === $("deleteOverlay")) closeDeleteConfirm();
@@ -578,8 +587,9 @@ $("deleteOverlay").addEventListener("click", (e) => {
 $("deleteConfirmBtn").addEventListener("click", deleteGroup);
 
 async function deleteGroup() {
-  if (!roomCode || !isAdmin() || deletingRoom) return;
-  const code = roomCode, name = groupName;
+  if (!pendingDelete || deletingRoom) return;
+  const { code, name } = pendingDelete;
+  const inThisRoom = code === roomCode;
   const btn = $("deleteConfirmBtn");
   btn.disabled = true;
   btn.textContent = "Menghapus…";
@@ -606,7 +616,16 @@ async function deleteGroup() {
       await set(ref(db, `rooms/${code}/meta`), null);
     }
     forgetGroup(code);
-    goHomeWithNotice(`Grup "${name}" sudah dihapus permanen.`);
+    pendingDelete = null;
+    if (inThisRoom) {
+      goHomeWithNotice(`Grup "${name}" sudah dihapus permanen.`);
+    } else {
+      deletingRoom = false;
+      closeDeleteConfirm();
+      renderMyGroups();
+      showError(`Grup "${name}" sudah dihapus permanen.`);
+      toast(`Grup "${name}" sudah dihapus.`);
+    }
   } catch (e) {
     deletingRoom = false;
     btn.disabled = false;
@@ -680,6 +699,72 @@ $("myName").addEventListener("input", () => {
   if (n) localStorage.setItem("ruangchat_name", n);
 });
 
+/* ---------------- Daftar "Grup saya" ----------------
+   Satu grup satu entri (anti-dobel), tiap entri ada keterangan pembeda:
+   kode grup, peran Admin/Anggota, jumlah anggota. Grup yang sudah
+   dihapus dibersihkan otomatis dari daftar. Admin bisa menghapus
+   grupnya langsung dari daftar ini lewat tombol ⋮. */
+function myGroupsList() {
+  try {
+    const raw = JSON.parse(localStorage.getItem("ruangchat_groups") || "[]");
+    const seen = new Set(), out = [];
+    for (const g of raw) {
+      if (!g || !g.code || seen.has(g.code)) continue;
+      seen.add(g.code);
+      out.push(g);
+    }
+    localStorage.setItem("ruangchat_groups", JSON.stringify(out.slice(0, 20)));
+    return out;
+  } catch { return []; }
+}
+
+function renderMyGroups() {
+  const box = $("myGroups");
+  const mine = myGroupsList();
+  if (!mine.length) { box.innerHTML = ""; return; }
+  box.innerHTML = '<label>Grup saya — ketuk untuk masuk lagi</label>' +
+    mine.map((g) =>
+      `<div class="my-group-row" data-code="${esc(g.code)}">` +
+      `<button class="my-group" data-code="${esc(g.code)}" type="button">` +
+      `<span class="avatar">${esc(initials(g.name))}</span>` +
+      `<span class="my-group-text"><span class="my-group-name">${esc(g.name)}</span>` +
+      `<span class="my-group-sub" data-sub="${esc(g.code)}">Kode ${esc(g.code)}${g.owner ? " · Admin" : ""}</span></span>` +
+      `</button>` +
+      (g.owner
+        ? `<button class="my-group-menu" data-del="${esc(g.code)}" data-name="${esc(g.name)}" type="button" title="Hapus grup ini" aria-label="Hapus grup ${esc(g.name)}">⋮</button>`
+        : "") +
+      `</div>`
+    ).join("");
+  box.querySelectorAll(".my-group").forEach((btn) =>
+    btn.addEventListener("click", () => joinRoom(btn.dataset.code)));
+  box.querySelectorAll("[data-del]").forEach((btn) =>
+    btn.addEventListener("click", () => openDeleteConfirm(btn.dataset.del, btn.dataset.name)));
+  // Lengkapi keterangan dari server + bersihkan grup yang sudah terhapus.
+  if (!configured) return;
+  ensureAuth().then(() => Promise.all(mine.map(async (g) => {
+    try {
+      const [metaSnap, memSnap] = await Promise.all([
+        get(ref(db, `rooms/${g.code}/meta`)),
+        get(ref(db, `rooms/${g.code}/members`))
+      ]);
+      if (!metaSnap.exists()) { forgetGroup(g.code); return; }
+      const meta = metaSnap.val();
+      const count = Object.keys(memSnap.val() || {}).length;
+      const amOwner = !!uid && meta.owner === uid;
+      const sub = box.querySelector(`[data-sub="${g.code}"]`);
+      if (sub) {
+        sub.textContent =
+          `Kode ${g.code} · ${amOwner ? "Admin" : "Anggota"} · ${count} anggota`;
+      }
+      // Perbarui simpanan lokal bila nama/peran berubah di server.
+      const list = myGroupsList().map((x) =>
+        x.code === g.code ? { ...x, name: meta.name || x.name, owner: amOwner } : x);
+      localStorage.setItem("ruangchat_groups", JSON.stringify(list));
+      if (amOwner && !g.owner) renderMyGroups();
+    } catch {}
+  }))).catch(() => {});
+}
+
 /* ---------------- Mulai: tunggu sesi, baru masuk grup ---------------- */
 (async function init() {
   // Pemberitahuan setelah grup dihapus (oleh sendiri atau oleh admin).
@@ -694,17 +779,7 @@ $("myName").addEventListener("input", () => {
   $("myName").value = isAutoGuestName(saved) ? "" : saved;
   if (isAutoGuestName(saved)) localStorage.removeItem("ruangchat_name");
 
-  try {
-    const mine = JSON.parse(localStorage.getItem("ruangchat_groups") || "[]");
-    if (mine.length) {
-      $("myGroups").innerHTML = '<label>Grup saya — ketuk untuk masuk lagi</label>' +
-        mine.map((g) =>
-          `<button class="my-group" data-code="${esc(g.code)}"><span class="avatar">${esc(initials(g.name))}</span>${esc(g.name)}</button>`
-        ).join("");
-      $("myGroups").querySelectorAll(".my-group").forEach((btn) =>
-        btn.addEventListener("click", () => joinRoom(btn.dataset.code)));
-    }
-  } catch {}
+  renderMyGroups();
 
   const urlRoom = parseRoomInput(location.search) || localStorage.getItem("ruangchat_room");
   if (!urlRoom) { renderIdentity(); return; }
