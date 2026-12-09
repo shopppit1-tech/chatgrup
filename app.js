@@ -122,6 +122,11 @@ function updateSub() {
   if (others.length === 1) sub += ` · ${others[0]} sedang mengetik…`;
   else if (others.length > 1) sub += ` · ${others.length} orang sedang mengetik…`;
   $("groupSub").textContent = sub;
+  const bar = $("typingBar");
+  if (others.length) {
+    bar.hidden = false;
+    bar.innerHTML = `✍️ <b>${esc(others.join(", "))}</b> sedang mengetik<span class="dots"><span></span><span></span><span></span></span>`;
+  } else bar.hidden = true;
 }
 
 function addBubble(msg, msgId) {
@@ -354,14 +359,14 @@ $("sendForm").addEventListener("submit", async (e) => {
 function setTyping(typing) {
   if (!presenceRef) return;
   const now = Date.now();
-  if (typing && now - lastTypingSent < 2000) return;
+  if (typing && now - lastTypingSent < 800) return;
   lastTypingSent = now;
   set(presenceRef, { name: myName, online: true, typing, lastSeen: now });
 }
 $("msgInput").addEventListener("input", () => {
   setTyping(true);
   clearTimeout(typingTimer);
-  typingTimer = setTimeout(() => setTyping(false), 2500);
+  typingTimer = setTimeout(() => setTyping(false), 1800);
 });
 
 // Nama tersimpan + link room langsung

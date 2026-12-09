@@ -104,3 +104,9 @@ button { cursor: pointer; font-family: inherit; }
 #membersPanel .member{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f3f4f6;font-size:14px}
 #membersPanel .dot{color:#16a34a}
 #membersPanel .off{color:#9ca3af}
+
+#typingBar{padding:6px 14px;font-size:13px;color:#14532d;background:#f0ebe3}
+#typingBar .dots span{display:inline-block;width:6px;height:6px;margin-left:3px;border-radius:50%;background:#16a34a;animation:tblink 1.2s infinite}
+#typingBar .dots span:nth-child(2){animation-delay:.2s}
+#typingBar .dots span:nth-child(3){animation-delay:.4s}
+@keyframes tblink{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
