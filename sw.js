@@ -1,4 +1,4 @@
-// ChatGrup 1.0.0 — gerigi Pengaturan
+// ChatGrup 1.0.1 — identitas Google & kerapian
 // Selalu ambil versi terbaru dari server; cache hanya cadangan offline.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
