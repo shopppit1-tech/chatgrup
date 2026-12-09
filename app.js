@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getAuth, signInAnonymously, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   getDatabase, ref, push, set, get, onChildAdded, onValue,
   onDisconnect, serverTimestamp, query, limitToLast
@@ -54,6 +54,7 @@ async function ensureAuth() {
   const app = initializeApp(cfg);
   auth = getAuth(app);
   db = getDatabase(app);
+  if (auth.currentUser) { uid = auth.currentUser.uid; return uid; }
   const cred = await signInAnonymously(auth);
   uid = cred.user.uid;
   return uid;
@@ -168,6 +169,14 @@ function enterRoom(code, name, group) {
     `<div class="system-msg">Kamu masuk sebagai <b>${esc(name)}</b>. Bagikan link grup lewat tombol 🔗 di atas.</div>`;
   $("msgInput").focus();
 
+  // Catat anggota (untuk admin: siapa yang gabung/chat)
+  get(ref(db, `rooms/${code}/members/${uid}`)).then((snap) => {
+    const prev = snap.val() || {};
+    set(ref(db, `rooms/${code}/members/${uid}`), {
+      name: myName, joinedAt: prev.joinedAt || Date.now(), lastSeen: Date.now()
+    }).catch(() => {});
+  }).catch(() => {});
+
   // Presence + mengetik
   presenceRef = ref(db, `rooms/${code}/presence/${uid}`);
   const presenceData = (typing) => ({ name: myName, online: true, typing, lastSeen: Date.now() });
@@ -221,6 +230,59 @@ async function shareLink() {
   } catch {
     prompt("Salin link grup ini:", link);
   }
+}
+
+$("membersBtn").addEventListener("click", () => {
+  const panel = $("membersPanel");
+  if (!panel.hidden) { panel.hidden = true; return; }
+  panel.hidden = false;
+  panel.innerHTML = "<h3>👥 Anggota grup</h3>Memuat…";
+  Promise.all([
+    get(ref(db, `rooms/${roomCode}/members`)),
+    get(ref(db, `rooms/${roomCode}/presence`))
+  ]).then(([mSnap, pSnap]) => {
+    const members = mSnap.val() || {};
+    const presence = pSnap.val() || {};
+    const rows = Object.entries(members)
+      .sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0))
+      .map(([id, m]) => {
+        const online = presence[id] && presence[id].online;
+        const when = m.lastSeen ? new Date(m.lastSeen).toLocaleString("id-ID") : "-";
+        return `<div class="member"><span><span class="${online ? "dot" : "off"}">●</span> ${esc(m.name)}</span><span class="off">${online ? "online" : "terakhir " + when}</span></div>`;
+      }).join("");
+    panel.innerHTML = `<h3>👥 Anggota grup (${Object.keys(members).length})</h3>` + (rows || "Belum ada anggota tercatat.");
+  }).catch(() => { panel.innerHTML = "Gagal memuat anggota."; });
+});
+
+$("googleBtn").addEventListener("click", async () => {
+  try {
+    if (!configured) throw new Error("Server belum terhubung.");
+    if (!auth) { const app = initializeApp(cfg); auth = getAuth(app); db = getDatabase(app); }
+    const cred = await signInWithPopup(auth, new GoogleAuthProvider());
+    uid = cred.user.uid;
+    const st = $("googleStatus");
+    st.hidden = false;
+    st.textContent = "✅ Masuk sebagai admin: " + (cred.user.email || cred.user.displayName || "");
+    if (cred.user.displayName && !$("myName").value) $("myName").value = cred.user.displayName.slice(0, 30);
+    toast("Login Google berhasil, sesi admin tersimpan.");
+  } catch (e) {
+    showError("Login Google gagal: " + (e.message || e.code || ""));
+  }
+});
+
+// Sesi Google yang tersimpan: admin tidak hilang walau keluar/masuk lagi
+if (configured) {
+  const app = initializeApp(cfg);
+  auth = getAuth(app); db = getDatabase(app);
+  onAuthStateChanged(auth, (user) => {
+    if (user && !user.isAnonymous) {
+      uid = user.uid;
+      const st = $("googleStatus");
+      st.hidden = false;
+      st.textContent = "✅ Admin: " + (user.email || user.displayName || "");
+      $("googleBtn").textContent = "🔐 Admin sudah masuk Google";
+    }
+  });
 }
 
 $("createBtn").addEventListener("click", createRoom);

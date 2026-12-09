@@ -29,6 +29,8 @@
     <label for="groupName">Nama grup baru</label>
     <input id="groupName" maxlength="50" placeholder="Mis. Grup Keluarga">
     <button id="createBtn" class="primary">Buat Grup &amp; Dapat Link</button>
+    <button id="googleBtn" class="secondary" style="margin-top:10px">🔐 Masuk Admin dengan Google</button>
+    <p id="googleStatus" class="tagline" hidden></p>
     <button id="installBtn" class="primary" hidden style="background:#14532d;margin-top:10px">⬇ Instal Aplikasi ChatGrup</button>
 
     <div class="divider"><span>atau gabung grup</span></div>
@@ -50,10 +52,12 @@
       <div id="groupTitle">Grup</div>
       <div id="groupSub">Menghubungkan…</div>
     </div>
+    <button id="membersBtn" class="icon-btn" title="Anggota grup">👥</button>
     <button id="shareBtn" class="icon-btn" title="Salin / bagikan link grup">🔗</button>
   </header>
 
   <div id="pinnedBar" hidden></div>
+  <div id="membersPanel" hidden></div>
   <div id="messages"></div>
   <div id="toast" hidden></div>
 
