@@ -1,24 +1,29 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, signInAnonymously, GoogleAuthProvider, signInWithCredential, onAuthStateChanged, setPersistence, browserLocalPersistence, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {
+  getAuth, signInAnonymously, GoogleAuthProvider, signInWithCredential,
+  linkWithCredential, onAuthStateChanged, setPersistence,
+  browserLocalPersistence, signOut
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   getDatabase, ref, push, set, get, onChildAdded, onValue,
-  onDisconnect, serverTimestamp, query, limitToLast
+  onDisconnect, query, limitToLast
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 const $ = (id) => document.getElementById(id);
 const cfg = window.RUANG_CHAT_FIREBASE || {};
 const configured = cfg.apiKey && cfg.databaseURL && cfg.projectId;
+const APP_VERSION = "1.0.1";
 
 const NAME_COLORS = ["#b45309", "#1d4ed8", "#be185d", "#047857", "#7c3aed", "#c2410c", "#0e7490", "#a21caf"];
 const colorFor = (name) => {
   let h = 0;
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  for (const c of String(name || "?")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return NAME_COLORS[h % NAME_COLORS.length];
 };
 const fmtTime = (ts) =>
   new Date(ts).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
 const initials = (name) =>
-  name.trim().split(/\s+/).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "RC";
+  String(name || "CG").trim().split(/\s+/).slice(0, 2).map((w) => (w[0] || "").toUpperCase()).join("") || "CG";
 const randomCode = () => {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   let s = "";
@@ -27,21 +32,40 @@ const randomCode = () => {
   for (const b of buf) s += chars[b % chars.length];
   return s;
 };
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const linkify = (s) => esc(s)
   .replace(/(https?:\/\/[^\s<]+|www\.[^\s<]+)/g, (m) => {
     const href = m.startsWith("www.") ? "https://" + m : m;
     return `<a href="${href}" target="_blank" rel="noopener noreferrer">${m}</a>`;
   })
   .replace(/\n/g, "<br>");
-const esc = (s) => s.replace(/[&<>"']/g, (c) =>
-  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-let db, auth, uid;
-let roomCode = null, myName = "", groupName = "";
+// Nama tamu otomatis versi lama ("Anggota 1234") bukan identitas sungguhan.
+const isAutoGuestName = (n) => /^Anggota \d{4}$/.test(String(n || "").trim());
+
+/* ---------------- Identitas: satu sumber kebenaran ----------------
+   - Masuk Google  -> nama, foto, email dari akun Google. Selalu menang.
+   - Belum Google  -> nama tamu yang diisi sendiri.
+   Tidak ada label ganda: seseorang adalah Admin grup ini, Anggota, atau Tamu. */
+let db = null, auth = null, uid = null;
+let googleUser = null; // { name, email, photo }
+let roomCode = null, groupName = "", ownerUid = null;
 let presenceRef = null, typingTimer = null, lastTypingSent = 0;
-let onlineNames = [], typingNames = [];
-let isAdmin = false;
-let googleEmail = "";
+let onlineCount = 0, typingNames = [];
+let roomListeners = [];
+
+const guestName = () => {
+  const n = ($("myName").value || localStorage.getItem("ruangchat_name") || "").trim().slice(0, 30);
+  return isAutoGuestName(n) ? "" : n;
+};
+const myName = () => (googleUser ? googleUser.name : guestName());
+const isAdmin = () => !!uid && !!ownerUid && uid === ownerUid;
+const roleLabel = () => {
+  if (!roomCode) return googleUser ? "Masuk dengan Google" : "Tamu";
+  if (isAdmin()) return "Admin grup ini";
+  return googleUser ? "Anggota grup" : "Tamu di grup ini";
+};
 
 function showError(msg) {
   const el = $("homeError");
@@ -55,17 +79,107 @@ function toast(msg) {
   setTimeout(() => (el.hidden = true), 2600);
 }
 
-async function ensureAuth() {
-  if (uid) return uid;
-  if (!configured) throw new Error("Aplikasi belum terhubung ke server chat. Coba lagi nanti.");
+/* ---------------- Auth: tunggu sesi tersimpan selesai dimuat ----------------
+   Bug lama: masuk grup otomatis berjalan sebelum sesi Google termuat,
+   lalu signInAnonymously menimpa sesi Google dan pengguna jadi "tamu". */
+let authReadyResolve;
+const authReady = new Promise((res) => (authReadyResolve = res));
+let authSettled = false;
+
+if (configured) {
   const app = initializeApp(cfg);
   auth = getAuth(app);
-  await setPersistence(auth, browserLocalPersistence).catch(() => {});
   db = getDatabase(app);
+  setPersistence(auth, browserLocalPersistence).catch(() => {});
+  onAuthStateChanged(auth, (user) => {
+    uid = user ? user.uid : null;
+    googleUser = user && !user.isAnonymous
+      ? {
+          name: (user.displayName || (user.email || "Pengguna Google").split("@")[0]).slice(0, 30),
+          email: user.email || "",
+          photo: user.photoURL || ""
+        }
+      : null;
+    if (googleUser) localStorage.setItem("ruangchat_name", googleUser.name);
+    renderIdentity();
+    if (roomCode && uid) syncMemberAndPresence();
+    if (!authSettled) { authSettled = true; authReadyResolve(user); }
+  });
+} else {
+  authReadyResolve(null);
+}
+
+async function ensureAuth() {
+  if (!configured) throw new Error("Aplikasi belum terhubung ke server chat. Coba lagi nanti.");
+  await authReady; // jangan pernah membuat sesi tamu sebelum sesi tersimpan diketahui
   if (auth.currentUser) { uid = auth.currentUser.uid; return uid; }
   const cred = await signInAnonymously(auth);
   uid = cred.user.uid;
   return uid;
+}
+
+/* ---------------- Tampilan identitas (layar awal, header, pengaturan) ---------------- */
+function avatarHTML(name, photo, cls = "avatar") {
+  return photo
+    ? `<img class="${cls} avatar-img" src="${esc(photo)}" alt="" referrerpolicy="no-referrer">`
+    : `<div class="${cls}">${esc(initials(name))}</div>`;
+}
+
+function renderIdentity() {
+  const name = myName();
+  // Layar awal: kartu identitas bila sudah masuk Google, tombol masuk bila belum.
+  const card = $("identityCard");
+  if (googleUser) {
+    card.hidden = false;
+    card.innerHTML =
+      avatarHTML(googleUser.name, googleUser.photo) +
+      `<div class="header-text"><div class="identity-name">${esc(googleUser.name)}</div>` +
+      `<div class="identity-sub">${esc(googleUser.email || "Masuk dengan Google")}</div></div>` +
+      `<button id="identityOutBtn" class="identity-out" type="button">Keluar</button>`;
+    $("identityOutBtn").addEventListener("click", signOutGoogle);
+    $("googleBtn").hidden = true;
+    $("nameField").hidden = true;
+  } else {
+    card.hidden = true;
+    card.innerHTML = "";
+    $("googleBtn").hidden = false;
+    $("nameField").hidden = false;
+    if (isAutoGuestName($("myName").value)) $("myName").value = "";
+  }
+  updateHeaderSub();
+  if (!$("settingsOverlay").hidden) renderSettings();
+}
+
+function updateHeaderSub() {
+  if (!roomCode) return;
+  const name = myName();
+  $("groupSub").textContent =
+    `${name ? name + " · " : ""}${roleLabel()} · ${onlineCount} online`;
+  const bar = $("typingBar");
+  const others = typingNames.filter((n) => n !== name);
+  if (others.length) {
+    bar.hidden = false;
+    bar.innerHTML = `✍️ <b>${esc(others.join(", "))}</b> sedang mengetik<span class="dots"><span></span><span></span><span></span></span>`;
+  } else bar.hidden = true;
+}
+
+/* ---------------- Anggota & kehadiran ---------------- */
+async function syncMemberAndPresence() {
+  if (!roomCode || !uid || !db) return;
+  const name = myName();
+  if (!name) return;
+  try {
+    const snap = await get(ref(db, `rooms/${roomCode}/members/${uid}`));
+    const prev = snap.val() || {};
+    await set(ref(db, `rooms/${roomCode}/members/${uid}`), {
+      name, joinedAt: prev.joinedAt || Date.now(), lastSeen: Date.now()
+    });
+  } catch {}
+  presenceRef = ref(db, `rooms/${roomCode}/presence/${uid}`);
+  set(presenceRef, { name, online: true, typing: false, lastSeen: Date.now() }).catch(() => {});
+  onDisconnect(presenceRef)
+    .set({ name, online: false, typing: false, lastSeen: Date.now() })
+    .catch(() => {});
 }
 
 function roomLink(code) {
@@ -80,8 +194,13 @@ function parseRoomInput(raw) {
 }
 
 function requireName() {
-  const name = $("myName").value.trim().slice(0, 30);
-  if (!name) { showError("Isi nama kamu dulu ya."); $("myName").focus(); return null; }
+  if (googleUser) return googleUser.name;
+  const name = guestName();
+  if (!name) {
+    showError("Isi nama kamu dulu, atau masuk dengan Google.");
+    $("myName").focus();
+    return null;
+  }
   localStorage.setItem("ruangchat_name", name);
   return name;
 }
@@ -95,8 +214,8 @@ async function createRoom() {
     await ensureAuth();
     const code = randomCode();
     await set(ref(db, `rooms/${code}/meta`), { name: group, owner: uid, createdAt: Date.now() });
-    isAdmin = true;
-    enterRoom(code, name, group);
+    ownerUid = uid;
+    enterRoom(code, group);
     toast("Grup dibuat! Ketuk 🔗 untuk bagikan link.");
   } catch (e) {
     showError(e.message || "Gagal membuat grup.");
@@ -107,33 +226,22 @@ async function createRoom() {
 
 async function joinRoom(code) {
   showError("");
-  const name = requireName(); if (!name) return;
-  if (!code) { showError("Kode / link grup tidak dikenali."); return; }
+  const name = requireName(); if (!name) return false;
+  if (!code) { showError("Kode / link grup tidak dikenali."); return false; }
   $("joinBtn").disabled = true;
   try {
     await ensureAuth();
     const snap = await get(ref(db, `rooms/${code}/meta`));
-    if (!snap.exists()) { showError("Grup tidak ditemukan. Periksa lagi link/kodenya."); return; }
-    isAdmin = snap.val().owner === uid;
-    enterRoom(code, name, snap.val().name || "Grup Chat");
+    if (!snap.exists()) { showError("Grup tidak ditemukan. Periksa lagi link/kodenya."); return false; }
+    ownerUid = snap.val().owner || null;
+    enterRoom(code, snap.val().name || "Grup Chat");
+    return true;
   } catch (e) {
     showError(e.message || "Gagal gabung grup.");
+    return false;
   } finally {
     $("joinBtn").disabled = false;
   }
-}
-
-function updateSub() {
-  const others = typingNames.filter((n) => n !== myName);
-  let sub = `${onlineNames.length} online`;
-  if (others.length === 1) sub += ` · ${others[0]} sedang mengetik…`;
-  else if (others.length > 1) sub += ` · ${others.length} orang sedang mengetik…`;
-  $("groupSub").textContent = sub;
-  const bar = $("typingBar");
-  if (others.length) {
-    bar.hidden = false;
-    bar.innerHTML = `✍️ <b>${esc(others.join(", "))}</b> sedang mengetik<span class="dots"><span></span><span></span><span></span></span>`;
-  } else bar.hidden = true;
 }
 
 function addBubble(msg, msgId) {
@@ -148,11 +256,12 @@ function addBubble(msg, msgId) {
     body += `<a class="file-link" href="${msg.fileData}" download="${esc(msg.fileName || "file")}">📄 ${esc(msg.fileName || "Unduh file")}</a>`;
   }
   if (msg.text) body += `<div>${linkify(msg.text)}</div>`;
+  const adminBadge = msg.uid && msg.uid === ownerUid ? ` <span class="badge">Admin</span>` : "";
   div.innerHTML =
-    (mine ? "" : `<div class="sender" style="color:${colorFor(msg.name)}">${esc(msg.name)}</div>`) +
+    (mine ? "" : `<div class="sender" style="color:${colorFor(msg.name)}">${esc(msg.name)}${adminBadge}</div>`) +
     body +
     `<div class="meta">${fmtTime(msg.ts)}${mine ? " ✓✓" : ""}` +
-    (isAdmin ? `<button class="pin-btn" title="Pin pesan ini di atas">📌</button>` : "") +
+    (isAdmin() ? `<button class="pin-btn" title="Pin pesan ini di atas">📌</button>` : "") +
     `</div>`;
   const pinBtn = div.querySelector(".pin-btn");
   if (pinBtn) pinBtn.addEventListener("click", () => pinMessage(msg, msgId));
@@ -165,16 +274,18 @@ async function pinMessage(msg, msgId) {
     await set(ref(db, `rooms/${roomCode}/pinned`), {
       msgId: msgId || "", name: msg.name,
       text: msg.text || ("📄 " + (msg.fileName || "file")),
-      ts: msg.ts, by: myName
+      ts: msg.ts, by: myName()
     });
     toast("Pesan dipin di atas 📌");
   } catch { toast("Gagal memin pesan."); }
 }
 
-function enterRoom(code, name, group) {
-  roomCode = code; myName = name; groupName = group;
+function enterRoom(code, group) {
+  if (roomCode === code) { updateHeaderSub(); return; }
+  roomListeners.forEach((off) => { try { off(); } catch {} });
+  roomListeners = [];
+  roomCode = code; groupName = group;
   localStorage.setItem("ruangchat_room", code);
-  localStorage.setItem("ruangchat_name", name);
   try {
     const mine = JSON.parse(localStorage.getItem("ruangchat_groups") || "[]")
       .filter((g) => g.code !== code);
@@ -184,43 +295,32 @@ function enterRoom(code, name, group) {
   history.replaceState(null, "", "?room=" + code);
   $("home").hidden = true;
   $("chat").hidden = false;
+  $("membersPanel").hidden = true;
   $("groupTitle").textContent = group;
   $("groupAvatar").textContent = initials(group);
   $("messages").innerHTML =
-    `<div class="system-msg">Kamu masuk sebagai <b>${esc(name)}</b>. Bagikan link grup lewat tombol 🔗 di atas.</div>`;
-  $("msgInput").focus();
+    `<div class="system-msg">Kamu masuk sebagai <b>${esc(myName())}</b> (${esc(roleLabel().toLowerCase())}). Bagikan link grup lewat tombol 🔗 di atas.</div>`;
+  updateHeaderSub();
+  syncMemberAndPresence();
 
-  // Catat anggota (untuk admin: siapa yang gabung/chat)
-  get(ref(db, `rooms/${code}/members/${uid}`)).then((snap) => {
-    const prev = snap.val() || {};
-    set(ref(db, `rooms/${code}/members/${uid}`), {
-      name: myName, joinedAt: prev.joinedAt || Date.now(), lastSeen: Date.now()
-    }).catch(() => {});
-  }).catch(() => {});
-
-  // Presence + mengetik
-  presenceRef = ref(db, `rooms/${code}/presence/${uid}`);
-  const presenceData = (typing) => ({ name: myName, online: true, typing, lastSeen: Date.now() });
-  set(presenceRef, presenceData(false));
-  onDisconnect(presenceRef).set({ name: myName, online: false, typing: false, lastSeen: Date.now() });
-  onValue(ref(db, `rooms/${code}/presence`), (snap) => {
+  roomListeners.push(onValue(ref(db, `rooms/${code}/presence`), (snap) => {
     const val = snap.val() || {};
     const people = Object.values(val).filter((p) => p.online);
-    onlineNames = people.map((p) => p.name);
+    onlineCount = people.length;
     typingNames = people.filter((p) => p.typing).map((p) => p.name);
-    updateSub();
-  });
+    updateHeaderSub();
+  }));
 
-  // Riwayat + pesan baru (200 terakhir)
   const msgs = query(ref(db, `rooms/${code}/messages`), limitToLast(200));
-  onChildAdded(msgs, (snap) => addBubble(snap.val(), snap.key));
-  onValue(ref(db, `rooms/${code}/pinned`), (snap) => {
+  roomListeners.push(onChildAdded(msgs, (snap) => addBubble(snap.val(), snap.key)));
+
+  roomListeners.push(onValue(ref(db, `rooms/${code}/pinned`), (snap) => {
     const bar = $("pinnedBar");
     const p = snap.val();
     if (!p) { bar.hidden = true; return; }
     bar.hidden = false;
     bar.innerHTML = `📌 <b>${esc(p.name)}:</b> ${esc(p.text)}` +
-      (isAdmin ? ` <button class="pin-btn" id="unpinBtn" title="Lepas pin">✕</button>` : "");
+      (isAdmin() ? ` <button class="pin-btn" id="unpinBtn" title="Lepas pin">✕</button>` : "");
     bar.onclick = () => {
       const el = document.getElementById("msg-" + p.msgId);
       if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -230,11 +330,25 @@ function enterRoom(code, name, group) {
       e.stopPropagation();
       await set(ref(db, `rooms/${code}/pinned`), null).catch(() => {});
     };
-  });
+  }));
+  $("msgInput").focus();
 }
 
+// Keluar grup TIDAK mengeluarkan akun Google.
 function leaveRoom() {
-  if (presenceRef) set(presenceRef, { name: myName, online: false, typing: false, lastSeen: Date.now() });
+  if (presenceRef && uid) {
+    set(presenceRef, { name: myName(), online: false, typing: false, lastSeen: Date.now() }).catch(() => {});
+  }
+  localStorage.removeItem("ruangchat_room");
+  location.href = location.pathname;
+}
+
+async function signOutGoogle() {
+  if (presenceRef && uid && roomCode) {
+    await set(presenceRef, { name: myName(), online: false, typing: false, lastSeen: Date.now() }).catch(() => {});
+  }
+  try { await signOut(auth); } catch {}
+  googleUser = null;
   localStorage.removeItem("ruangchat_room");
   location.href = location.pathname;
 }
@@ -254,94 +368,143 @@ async function shareLink() {
   }
 }
 
+/* ---------------- Daftar anggota ---------------- */
 $("membersBtn").addEventListener("click", () => {
   const panel = $("membersPanel");
   if (!panel.hidden) { panel.hidden = true; return; }
   panel.hidden = false;
-  panel.innerHTML = "<h3>👥 Anggota grup</h3>Memuat…";
+  panel.innerHTML = "<h3>👥 Anggota grup</h3><p class='members-note'>Memuat…</p>";
   Promise.all([
     get(ref(db, `rooms/${roomCode}/members`)),
     get(ref(db, `rooms/${roomCode}/presence`))
   ]).then(([mSnap, pSnap]) => {
     const members = mSnap.val() || {};
     const presence = pSnap.val() || {};
-    const rows = Object.entries(members)
-      .sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0))
-      .map(([id, m]) => {
-        const online = presence[id] && presence[id].online;
-        const when = m.lastSeen ? new Date(m.lastSeen).toLocaleString("id-ID") : "-";
-        return `<div class="member"><span><span class="${online ? "dot" : "off"}">●</span> ${esc(m.name)}</span><span class="off">${online ? "online" : "terakhir " + when}</span></div>`;
-      }).join("");
-    panel.innerHTML = `<h3>👥 Anggota grup (${Object.keys(members).length})</h3>` + (rows || "Belum ada anggota tercatat.");
-  }).catch(() => { panel.innerHTML = "Gagal memuat anggota."; });
-});
-
-$("googleBtn").addEventListener("click", async () => {
-  try {
-    if (!configured) throw new Error("Server belum terhubung.");
-    if (location.protocol !== "https:") {
-      showError("Login Google butuh HTTPS. Sertifikat chatgrup.my.id masih diterbitkan, coba lagi nanti.");
-      return;
+    // Identitas sendiri selalu tampil dengan nama terbaru, bukan catatan lama.
+    if (uid && myName()) {
+      members[uid] = { ...(members[uid] || {}), name: myName(), lastSeen: Date.now() };
     }
-    if (!auth) { const app = initializeApp(cfg); auth = getAuth(app); db = getDatabase(app); }
-    if (!window.google || !google.accounts) throw new Error("Tombol Google belum termuat, coba lagi.");
-    google.accounts.id.initialize({
-      client_id: "657693373316-h542pdjjlmu0agql4l95bmsb8sfnijf4.apps.googleusercontent.com",
-      callback: async (resp) => {
-        try {
-          const cred = await signInWithCredential(auth, GoogleAuthProvider.credential(resp.credential));
-          uid = cred.user.uid;
-          googleEmail = cred.user.email || "";
-          const st = $("googleStatus");
-          st.hidden = false;
-          st.textContent = "✅ Masuk sebagai admin: " + (cred.user.email || cred.user.displayName || "");
-          if (cred.user.displayName && !$("myName").value) $("myName").value = cred.user.displayName.slice(0, 30);
-          toast("Login Google berhasil, sesi admin tersimpan.");
-        } catch (e) { showError("Login Google gagal: " + (e.message || e.code || "")); }
-      }
-    });
-    google.accounts.id.prompt((n) => {
-      if (n.isNotDisplayed() || n.isSkippedMoment()) {
-        showError("Pilihan akun Google tidak tampil. Coba lagi, atau izinkan popup/cookie pihak ketiga.");
-      }
-    });
-  } catch (e) {
-    showError("Login Google gagal: " + (e.message || e.code || ""));
-  }
+    const rows = Object.entries(members)
+      .sort((a, b) => {
+        const rank = ([id]) => (id === ownerUid ? 0 : presence[id]?.online ? 1 : 2);
+        return rank(a) - rank(b) || (a[1].joinedAt || 0) - (b[1].joinedAt || 0);
+      })
+      .map(([id, m]) => {
+        const online = !!(presence[id] && presence[id].online);
+        const when = m.lastSeen
+          ? new Date(m.lastSeen).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+          : "-";
+        const badges =
+          (id === ownerUid ? `<span class="badge">Admin</span>` : "") +
+          (id === uid ? `<span class="badge badge-you">Kamu</span>` : "");
+        return `<div class="member">${avatarHTML(m.name, id === uid && googleUser ? googleUser.photo : "", "avatar avatar-sm")}` +
+          `<div class="header-text"><div class="member-name">${esc(m.name)} ${badges}</div>` +
+          `<div class="member-sub">${online ? "Online" : "Terakhir terlihat " + esc(when)}</div></div>` +
+          `<span class="${online ? "dot" : "off"}">●</span></div>`;
+      }).join("");
+    panel.innerHTML = `<h3>👥 Anggota grup (${Object.keys(members).length})</h3>` +
+      (rows || "<p class='members-note'>Belum ada anggota tercatat.</p>");
+  }).catch(() => { panel.innerHTML = "<h3>👥 Anggota grup</h3><p class='members-note'>Gagal memuat anggota.</p>"; });
 });
 
-// Sesi Google yang tersimpan: admin tidak hilang walau keluar/masuk lagi
-if (configured) {
-  const app = initializeApp(cfg);
-  auth = getAuth(app); db = getDatabase(app);
-  setPersistence(auth, browserLocalPersistence).catch(() => {});
-  onAuthStateChanged(auth, (user) => {
-    if (user && !user.isAnonymous) {
-      uid = user.uid;
-      googleEmail = user.email || "";
-      const st = $("googleStatus");
-      st.hidden = false;
-      st.textContent = "✅ Admin: " + (user.email || user.displayName || "");
-      $("googleBtn").textContent = "🔐 Admin sudah masuk Google";
+/* ---------------- Masuk dengan Google ----------------
+   Tamu yang sudah di dalam grup: akun tamu ditautkan ke Google
+   (linkWithCredential) sehingga uid, keanggotaan, dan status admin
+   pembuat grup tetap sama — tidak dobel, tidak tetap tamu. */
+async function handleGoogleCredential(idToken) {
+  const credential = GoogleAuthProvider.credential(idToken);
+  await authReady;
+  const current = auth.currentUser;
+  const oldUid = current && current.isAnonymous ? current.uid : null;
+  try {
+    if (oldUid) {
+      await linkWithCredential(current, credential); // uid tetap
+    } else if (!current || current.isAnonymous) {
+      await signInWithCredential(auth, credential);
+    }
+  } catch (e) {
+    if (e.code === "auth/credential-already-in-use" || e.code === "auth/email-already-in-use") {
+      // Akun Google ini sudah punya uid sendiri: gabungkan identitas.
+      // Hapus catatan tamu lama selagi masih berhak, lalu masuk Google
+      // dan catat ulang sebagai anggota dengan nama Google.
+      let joinedAt = null;
+      if (roomCode && oldUid) {
+        try {
+          const prev = await get(ref(db, `rooms/${roomCode}/members/${oldUid}`));
+          joinedAt = prev.val()?.joinedAt || null;
+          await set(ref(db, `rooms/${roomCode}/members/${oldUid}`), null);
+          await set(ref(db, `rooms/${roomCode}/presence/${oldUid}`), null);
+        } catch {}
+      }
+      await signInWithCredential(auth, credential);
+      uid = auth.currentUser.uid;
+      if (roomCode) {
+        const name = (auth.currentUser.displayName || "Pengguna Google").slice(0, 30);
+        await set(ref(db, `rooms/${roomCode}/members/${uid}`), {
+          name, joinedAt: joinedAt || Date.now(), lastSeen: Date.now()
+        }).catch(() => {});
+        // Bila grup ini dibuat akun tamu lama, status admin tidak bisa
+        // dipindah otomatis; nama tetap nama Google sebagai anggota.
+        if (ownerUid === oldUid) ownerUid = null;
+      }
+    } else {
+      throw e;
+    }
+  }
+  // onAuthStateChanged memperbarui identitas di semua tempat.
+  toast("Masuk dengan Google berhasil.");
+  if (roomCode) {
+    const el = document.createElement("div");
+    el.className = "system-msg";
+    el.innerHTML = `Kamu sekarang masuk sebagai <b>${esc(myName() || "pengguna Google")}</b>.`;
+    $("messages").appendChild(el);
+    $("messages").scrollTop = $("messages").scrollHeight;
+  }
+}
+
+function startGoogleSignIn() {
+  showError("");
+  if (!configured) { showError("Server belum terhubung."); return; }
+  if (location.protocol !== "https:") {
+    showError("Masuk dengan Google butuh koneksi aman (HTTPS).");
+    return;
+  }
+  if (!window.google || !google.accounts) {
+    showError("Tombol Google belum termuat, coba lagi sebentar.");
+    return;
+  }
+  google.accounts.id.initialize({
+    client_id: "657693373316-h542pdjjlmu0agql4l95bmsb8sfnijf4.apps.googleusercontent.com",
+    callback: (resp) => {
+      handleGoogleCredential(resp.credential)
+        .catch((e) => showError("Masuk dengan Google gagal: " + (e.message || e.code || "")));
+    }
+  });
+  google.accounts.id.prompt((n) => {
+    if (n.isNotDisplayed() || n.isSkippedMoment()) {
+      showError("Pilihan akun Google tidak tampil. Coba lagi, atau izinkan popup/cookie pihak ketiga.");
     }
   });
 }
+$("googleBtn").addEventListener("click", startGoogleSignIn);
 
-$("createBtn").addEventListener("click", createRoom);
-$("joinBtn").addEventListener("click", () => joinRoom(parseRoomInput($("joinCode").value)));
-$("backBtn").addEventListener("click", leaveRoom);
-$("shareBtn").addEventListener("click", shareLink);
-// ---------- Pengaturan (gerigi) ----------
-function openSettings() {
-  const name = myName || $("myName").value.trim() || localStorage.getItem("ruangchat_name") || "";
-  $("settingsName").textContent = name || "Pengguna ChatGrup";
-  $("settingsAvatar").textContent = initials(name || "ChatGrup");
-  $("settingsSub").textContent = googleEmail
-    ? "Admin · " + googleEmail
-    : (roomCode ? "Anggota grup " + (groupName || "") : "Chat grup lewat link");
-  $("logoutBtn").textContent = roomCode ? "Keluar dari Grup" : "Keluar";
-  $("settingsOverlay").hidden = false;
+/* ---------------- Pengaturan (gerigi) ---------------- */
+function renderSettings() {
+  const name = myName() || "Pengguna ChatGrup";
+  $("settingsAvatarWrap").innerHTML =
+    avatarHTML(name, googleUser ? googleUser.photo : "");
+  $("settingsName").textContent = name;
+  $("settingsSub").textContent = googleUser
+    ? `${roleLabel()} · ${googleUser.email || "Masuk dengan Google"}`
+    : roomCode
+      ? "Tamu di grup ini · masuk Google agar nama & foto tersimpan"
+      : "Tamu · masuk Google agar nama & foto tersimpan";
+  $("settingsGoogleBtn").hidden = !!googleUser;
+  $("leaveGroupBtn").hidden = !roomCode;
+  $("signOutBtn").hidden = !googleUser;
+  $("settingsVersion").textContent = "ChatGrup versi " + APP_VERSION;
 }
+function openSettings() { renderSettings(); $("settingsOverlay").hidden = false; }
 function closeSettings() { $("settingsOverlay").hidden = true; }
 $("settingsBtn").addEventListener("click", openSettings);
 $("homeSettingsBtn").addEventListener("click", openSettings);
@@ -349,14 +512,11 @@ $("settingsCloseBtn").addEventListener("click", closeSettings);
 $("settingsOverlay").addEventListener("click", (e) => {
   if (e.target === $("settingsOverlay")) closeSettings();
 });
-$("logoutBtn").addEventListener("click", async () => {
-  if (roomCode) { leaveRoom(); return; }
-  try { if (auth && auth.currentUser && !auth.currentUser.isAnonymous) await signOut(auth); } catch {}
-  googleEmail = "";
-  location.href = location.pathname;
-});
+$("settingsGoogleBtn").addEventListener("click", () => { closeSettings(); startGoogleSignIn(); });
+$("leaveGroupBtn").addEventListener("click", leaveRoom);
+$("signOutBtn").addEventListener("click", signOutGoogle);
 
-
+/* ---------------- Kirim pesan & file ---------------- */
 $("attachBtn").addEventListener("click", () => $("fileInput").click());
 $("fileInput").addEventListener("change", async (e) => {
   const file = e.target.files[0];
@@ -372,8 +532,9 @@ $("fileInput").addEventListener("change", async (e) => {
   }).catch(() => null);
   if (!dataUrl) { toast("File gagal dibaca."); return; }
   try {
+    await ensureAuth();
     await push(ref(db, `rooms/${roomCode}/messages`), {
-      name: myName, text: "", uid, ts: Date.now(),
+      name: myName(), text: "", uid, ts: Date.now(),
       fileName: file.name.slice(0, 100), fileType: file.type.slice(0, 60),
       fileData: dataUrl
     });
@@ -387,8 +548,9 @@ $("sendForm").addEventListener("submit", async (e) => {
   $("msgInput").value = "";
   setTyping(false);
   try {
+    await ensureAuth();
     await push(ref(db, `rooms/${roomCode}/messages`),
-      { name: myName, text, uid, ts: Date.now() });
+      { name: myName(), text, uid, ts: Date.now() });
   } catch {
     toast("Pesan gagal terkirim, coba lagi.");
     $("msgInput").value = text;
@@ -397,11 +559,11 @@ $("sendForm").addEventListener("submit", async (e) => {
 });
 
 function setTyping(typing) {
-  if (!presenceRef) return;
+  if (!presenceRef || !myName()) return;
   const now = Date.now();
   if (typing && now - lastTypingSent < 800) return;
   lastTypingSent = now;
-  set(presenceRef, { name: myName, online: true, typing, lastSeen: now });
+  set(presenceRef, { name: myName(), online: true, typing, lastSeen: now }).catch(() => {});
 }
 $("msgInput").addEventListener("input", () => {
   setTyping(true);
@@ -409,32 +571,53 @@ $("msgInput").addEventListener("input", () => {
   typingTimer = setTimeout(() => setTyping(false), 1800);
 });
 
-// Daftar grup saya di halaman depan
-try {
-  const mine = JSON.parse(localStorage.getItem("ruangchat_groups") || "[]");
-  if (mine.length) {
-    $("myGroups").innerHTML = '<label>Grup saya — ketuk untuk masuk lagi</label>' +
-      mine.map((g) =>
-        `<button class="my-group" data-code="${esc(g.code)}"><span class="avatar">${initials(g.name)}</span>${esc(g.name)}</button>`
-      ).join("");
-    $("myGroups").querySelectorAll(".my-group").forEach((btn) =>
-      btn.addEventListener("click", () => joinRoom(btn.dataset.code)));
-  }
-} catch {}
+$("createBtn").addEventListener("click", createRoom);
+$("joinBtn").addEventListener("click", () => joinRoom(parseRoomInput($("joinCode").value)));
+$("backBtn").addEventListener("click", leaveRoom);
+$("shareBtn").addEventListener("click", shareLink);
+$("myName").addEventListener("input", () => {
+  const n = guestName();
+  if (n) localStorage.setItem("ruangchat_name", n);
+});
 
-// Nama tersimpan + link room langsung
-$("myName").value = localStorage.getItem("ruangchat_name") || "";
-const urlRoom = parseRoomInput(location.search) || localStorage.getItem("ruangchat_room");
-if (urlRoom) {
-  $("home").style.visibility = "hidden";
+/* ---------------- Mulai: tunggu sesi, baru masuk grup ---------------- */
+(async function init() {
+  const saved = localStorage.getItem("ruangchat_name") || "";
+  $("myName").value = isAutoGuestName(saved) ? "" : saved;
+  if (isAutoGuestName(saved)) localStorage.removeItem("ruangchat_name");
+
+  try {
+    const mine = JSON.parse(localStorage.getItem("ruangchat_groups") || "[]");
+    if (mine.length) {
+      $("myGroups").innerHTML = '<label>Grup saya — ketuk untuk masuk lagi</label>' +
+        mine.map((g) =>
+          `<button class="my-group" data-code="${esc(g.code)}"><span class="avatar">${esc(initials(g.name))}</span>${esc(g.name)}</button>`
+        ).join("");
+      $("myGroups").querySelectorAll(".my-group").forEach((btn) =>
+        btn.addEventListener("click", () => joinRoom(btn.dataset.code)));
+    }
+  } catch {}
+
+  const urlRoom = parseRoomInput(location.search) || localStorage.getItem("ruangchat_room");
+  if (!urlRoom) { renderIdentity(); return; }
   $("joinCode").value = urlRoom;
-  if (!$("myName").value) {
-    $("myName").value = "Anggota " + Math.floor(1000 + Math.random() * 9000);
+  // Layar awal disembunyikan hanya selama sesi + grup dimuat, supaya
+  // tidak berkedip dan tidak masuk sebagai tamu sebelum Google termuat.
+  $("home").style.visibility = "hidden";
+  await authReady;
+  renderIdentity();
+  if (myName()) {
+    const ok = await joinRoom(urlRoom);
+    if (!ok) $("home").style.visibility = "";
+  } else {
+    // Pengunjung link pertama kali: isi nama dulu atau masuk Google.
+    $("home").style.visibility = "";
+    showError("Kamu diundang ke grup. Isi nama atau masuk dengan Google, lalu ketuk Gabung Grup.");
+    $("myName").focus();
   }
-  joinRoom(urlRoom).then(() => { $("home").style.visibility = ""; });
-}
+})();
 
-// PWA: service worker + tombol instal
+/* ---------------- PWA ---------------- */
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
     try {
