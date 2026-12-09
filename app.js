@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, signInAnonymously, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getAuth, signInAnonymously, GoogleAuthProvider, signInWithCredential, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   getDatabase, ref, push, set, get, onChildAdded, onValue,
   onDisconnect, serverTimestamp, query, limitToLast
@@ -257,14 +257,31 @@ $("membersBtn").addEventListener("click", () => {
 $("googleBtn").addEventListener("click", async () => {
   try {
     if (!configured) throw new Error("Server belum terhubung.");
+    if (location.protocol !== "https:") {
+      showError("Login Google butuh HTTPS. Sertifikat chatgrup.my.id masih diterbitkan, coba lagi nanti.");
+      return;
+    }
     if (!auth) { const app = initializeApp(cfg); auth = getAuth(app); db = getDatabase(app); }
-    const cred = await signInWithPopup(auth, new GoogleAuthProvider());
-    uid = cred.user.uid;
-    const st = $("googleStatus");
-    st.hidden = false;
-    st.textContent = "✅ Masuk sebagai admin: " + (cred.user.email || cred.user.displayName || "");
-    if (cred.user.displayName && !$("myName").value) $("myName").value = cred.user.displayName.slice(0, 30);
-    toast("Login Google berhasil, sesi admin tersimpan.");
+    if (!window.google || !google.accounts) throw new Error("Tombol Google belum termuat, coba lagi.");
+    google.accounts.id.initialize({
+      client_id: "657693373316-h542pdjjlmu0agql4l95bmsb8sfnijf4.apps.googleusercontent.com",
+      callback: async (resp) => {
+        try {
+          const cred = await signInWithCredential(auth, GoogleAuthProvider.credential(resp.credential));
+          uid = cred.user.uid;
+          const st = $("googleStatus");
+          st.hidden = false;
+          st.textContent = "✅ Masuk sebagai admin: " + (cred.user.email || cred.user.displayName || "");
+          if (cred.user.displayName && !$("myName").value) $("myName").value = cred.user.displayName.slice(0, 30);
+          toast("Login Google berhasil, sesi admin tersimpan.");
+        } catch (e) { showError("Login Google gagal: " + (e.message || e.code || "")); }
+      }
+    });
+    google.accounts.id.prompt((n) => {
+      if (n.isNotDisplayed() || n.isSkippedMoment()) {
+        showError("Pilihan akun Google tidak tampil. Coba lagi, atau izinkan popup/cookie pihak ketiga.");
+      }
+    });
   } catch (e) {
     showError("Login Google gagal: " + (e.message || e.code || ""));
   }
