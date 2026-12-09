@@ -722,8 +722,10 @@ function renderMyGroups() {
   const box = $("myGroups");
   const mine = myGroupsList();
   if (!mine.length) { box.innerHTML = ""; return; }
+  // Tampil maks 2 agar layar awal muat satu layar HP tanpa digeser.
+  const shown = mine.slice(0, 2);
   box.innerHTML = '<label>Grup saya — ketuk untuk masuk lagi</label>' +
-    mine.map((g) =>
+    shown.map((g) =>
       `<div class="my-group-row" data-code="${esc(g.code)}">` +
       `<button class="my-group" data-code="${esc(g.code)}" type="button">` +
       `<span class="avatar">${esc(initials(g.name))}</span>` +
@@ -734,7 +736,10 @@ function renderMyGroups() {
         ? `<button class="my-group-menu" data-del="${esc(g.code)}" data-name="${esc(g.name)}" type="button" title="Hapus grup ini" aria-label="Hapus grup ${esc(g.name)}">⋮</button>`
         : "") +
       `</div>`
-    ).join("");
+    ).join("") +
+    (mine.length > shown.length
+      ? `<div class="my-groups-more">+${mine.length - shown.length} grup lain tersimpan</div>`
+      : "");
   box.querySelectorAll(".my-group").forEach((btn) =>
     btn.addEventListener("click", () => joinRoom(btn.dataset.code)));
   box.querySelectorAll("[data-del]").forEach((btn) =>
