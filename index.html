@@ -6,6 +6,12 @@
 <title>ChatGrup</title>
 <meta name="theme-color" content="#14532d">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%2316a34a'/><text x='50' y='63' font-size='36' font-family='sans-serif' font-weight='bold' fill='white' text-anchor='middle'>RC</text></svg>">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ChatGrup">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -23,6 +29,7 @@
     <label for="groupName">Nama grup baru</label>
     <input id="groupName" maxlength="50" placeholder="Mis. Grup Keluarga">
     <button id="createBtn" class="primary">Buat Grup &amp; Dapat Link</button>
+    <button id="installBtn" class="primary" hidden style="background:#14532d;margin-top:10px">⬇ Instal Aplikasi ChatGrup</button>
 
     <div class="divider"><span>atau gabung grup</span></div>
 

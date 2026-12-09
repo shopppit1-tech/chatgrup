@@ -222,3 +222,23 @@ if (urlRoom) {
   if ($("myName").value) joinRoom(urlRoom);
   else showError("Kamu diundang ke grup. Isi nama lalu ketuk Gabung Grup.");
 }
+
+// PWA: service worker + tombol instal
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+let deferredInstall = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstall = e;
+  const btn = document.getElementById("installBtn");
+  if (btn) btn.hidden = false;
+});
+document.addEventListener("click", async (e) => {
+  if (e.target && e.target.id === "installBtn" && deferredInstall) {
+    deferredInstall.prompt();
+    await deferredInstall.userChoice;
+    deferredInstall = null;
+    e.target.hidden = true;
+  }
+});
