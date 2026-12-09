@@ -1,1 +1,115 @@
-{"rules":{"rooms":{"$room":{"$other":{".validate":false},".read":"auth != null","messages":{"$msg":{"$other":{".validate":false},".write":"auth != null && !data.exists() && newData.child('uid').val() === auth.uid","name":{".validate":"newData.isString() && newData.val().length > 0 && newData.val().length <= 30"},"text":{".validate":"newData.isString() && newData.val().length <= 1000"},"ts":{".validate":"newData.isNumber()"},"uid":{".validate":"newData.isString()"},"fileName":{".validate":"newData.isString() && newData.val().length <= 100"},"fileType":{".validate":"newData.isString() && newData.val().length <= 60"},"fileData":{".validate":"newData.isString() && newData.val().length <= 3000000"}}},"meta":{"$other":{".validate":false},".write":"auth != null && (!data.exists() || data.child('owner').val() === auth.uid)","createdAt":{".validate":"newData.isNumber()"},"name":{".validate":"newData.isString() && newData.val().length > 0 && newData.val().length <= 50"},"owner":{".validate":"newData.isString()"}},"presence":{"$uid":{"$other":{".validate":false},".write":"auth != null && $uid === auth.uid","lastSeen":{".validate":"newData.isNumber()"},"name":{".validate":"newData.isString() && newData.val().length <= 30"},"online":{".validate":"newData.isBoolean()"},"typing":{".validate":"newData.isBoolean()"}}},"pinned":{".write":"auth != null && root.child('rooms').child($room).child('meta').child('owner').val() === auth.uid","$other":{".validate":false},"msgId":{".validate":"newData.isString()"},"name":{".validate":"newData.isString() && newData.val().length <= 30"},"text":{".validate":"newData.isString() && newData.val().length <= 1000"},"ts":{".validate":"newData.isNumber()"},"by":{".validate":"newData.isString() && newData.val().length <= 30"}},"members":{"$uid":{".write":"auth != null && $uid === auth.uid","$other":{".validate":false},"name":{".validate":"newData.isString() && newData.val().length <= 30"},"joinedAt":{".validate":"newData.isNumber()"},"lastSeen":{".validate":"newData.isNumber()"}}}}}}}
+{
+  "rules": {
+    "rooms": {
+      "$room": {
+        "$other": {
+          ".validate": false
+        },
+        ".read": "auth != null",
+        "messages": {
+          "$msg": {
+            "$other": {
+              ".validate": false
+            },
+            ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length <= 1000"
+            },
+            "ts": {
+              ".validate": "newData.isNumber()"
+            },
+            "uid": {
+              ".validate": "newData.isString()"
+            },
+            "fileName": {
+              ".validate": "newData.isString() && newData.val().length <= 100"
+            },
+            "fileType": {
+              ".validate": "newData.isString() && newData.val().length <= 60"
+            },
+            "fileData": {
+              ".validate": "newData.isString() && newData.val().length <= 3000000"
+            }
+          }
+        },
+        "meta": {
+          "$other": {
+            ".validate": false
+          },
+          ".write": "auth != null && (!data.exists() || data.child('owner').val() === auth.uid)",
+          "createdAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "name": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 50"
+          },
+          "owner": {
+            ".validate": "newData.isString()"
+          }
+        },
+        "presence": {
+          "$uid": {
+            "$other": {
+              ".validate": false
+            },
+            ".write": "auth != null && $uid === auth.uid",
+            "lastSeen": {
+              ".validate": "newData.isNumber()"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 30"
+            },
+            "online": {
+              ".validate": "newData.isBoolean()"
+            },
+            "typing": {
+              ".validate": "newData.isBoolean()"
+            }
+          }
+        },
+        "pinned": {
+          ".write": "auth != null && root.child('rooms').child($room).child('meta').child('owner').val() === auth.uid",
+          "$other": {
+            ".validate": false
+          },
+          "msgId": {
+            ".validate": "newData.isString()"
+          },
+          "name": {
+            ".validate": "newData.isString() && newData.val().length <= 30"
+          },
+          "text": {
+            ".validate": "newData.isString() && newData.val().length <= 1000"
+          },
+          "ts": {
+            ".validate": "newData.isNumber()"
+          },
+          "by": {
+            ".validate": "newData.isString() && newData.val().length <= 30"
+          }
+        },
+        "members": {
+          "$uid": {
+            ".write": "auth != null && $uid === auth.uid",
+            "$other": {
+              ".validate": false
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 30"
+            },
+            "joinedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "lastSeen": {
+              ".validate": "newData.isNumber()"
+            }
+          }
+        },
+        ".write": "auth != null && !newData.exists() && data.child('meta').child('owner').val() === auth.uid"
+      }
+    }
+  }
+}
