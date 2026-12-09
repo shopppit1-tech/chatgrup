@@ -241,3 +241,5 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #myGroups{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
 .my-groups-empty{font-size:13.5px;color:#6b7280;line-height:1.45;margin:0}
 .my-group-menu{width:auto;padding:0 12px;font-size:13.5px;white-space:nowrap}
+
+.rename-row{display:flex;gap:8px;margin:4px 0 12px}.rename-row input{flex:1;min-width:0}.rename-row button{width:auto;padding:0 18px}

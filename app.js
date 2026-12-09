@@ -12,7 +12,7 @@ import {
 const $ = (id) => document.getElementById(id);
 const cfg = window.RUANG_CHAT_FIREBASE || {};
 const configured = cfg.apiKey && cfg.databaseURL && cfg.projectId;
-const APP_VERSION = "1.0.6";
+const APP_VERSION = "1.0.7";
 
 const NAME_COLORS = ["#b45309", "#1d4ed8", "#be185d", "#047857", "#7c3aed", "#c2410c", "#0e7490", "#a21caf"];
 const colorFor = (name) => {
@@ -240,14 +240,21 @@ function parseRoomInput(raw) {
   return null;
 }
 
+// Pengunjung link grup langsung masuk chat: bila belum punya nama dan
+// belum masuk Google, beri nama tamu otomatis (bisa diganti di Profil).
+function ensureGuestName() {
+  let name = guestName();
+  if (!name) {
+    name = "Tamu " + Math.floor(1000 + Math.random() * 9000);
+    localStorage.setItem("ruangchat_name", name);
+    $("myName").value = name;
+  }
+  return name;
+}
+
 function requireName() {
   if (googleUser) return googleUser.name;
-  const name = guestName();
-  if (!name) {
-    showError("Isi nama kamu dulu, atau masuk dengan Google.");
-    $("myName").focus();
-    return null;
-  }
+  const name = ensureGuestName();
   localStorage.setItem("ruangchat_name", name);
   return name;
 }
@@ -621,6 +628,10 @@ function renderSettings() {
       ? "Tamu di grup ini · masuk Google agar nama & foto tersimpan"
       : "Tamu · masuk Google agar nama & foto tersimpan";
   $("settingsGoogleBtn").hidden = !!googleUser;
+  $("renameBox").hidden = !!googleUser;
+  if (!googleUser && document.activeElement !== $("settingsNameInput")) {
+    $("settingsNameInput").value = guestName();
+  }
   $("leaveGroupBtn").hidden = !roomCode;
   // Hapus Grup hanya untuk admin/pembuat grup; anggota biasa tidak melihatnya.
   $("deleteGroupBox").hidden = !(roomCode && canDeleteRoom(roomCode));
@@ -636,6 +647,15 @@ $("settingsOverlay").addEventListener("click", (e) => {
   if (e.target === $("settingsOverlay")) closeSettings();
 });
 $("settingsGoogleBtn").addEventListener("click", () => { closeSettings(); startGoogleSignIn(); });
+$("saveNameBtn").addEventListener("click", () => {
+  const name = $("settingsNameInput").value.trim().slice(0, 30);
+  if (!name) { toast("Nama tidak boleh kosong."); return; }
+  localStorage.setItem("ruangchat_name", name);
+  $("myName").value = name;
+  renderIdentity();
+  if (roomCode) syncMemberAndPresence();
+  toast("Nama diganti jadi " + name);
+});
 $("leaveGroupBtn").addEventListener("click", leaveRoom);
 $("signOutBtn").addEventListener("click", signOutGoogle);
 
@@ -900,15 +920,10 @@ $("myGroups").addEventListener("click", (e) => {
   renderIdentity();
   if (!urlRoom) { $("home").style.visibility = ""; return; }
   $("joinCode").value = urlRoom;
-  if (myName()) {
-    const ok = await joinRoom(urlRoom);
-    if (ok !== true) $("home").style.visibility = "";
-  } else {
-    // Pengunjung link pertama kali: isi nama dulu atau masuk Google.
-    $("home").style.visibility = "";
-    showError("Kamu diundang ke grup. Isi nama atau masuk dengan Google, lalu ketuk Gabung Grup.");
-    $("myName").focus();
-  }
+  // Klik link grup = langsung masuk ruang chat, tanpa halaman utama
+  // dan tanpa form nama. Tamu baru diberi nama otomatis.
+  const ok = await joinRoom(urlRoom);
+  if (ok !== true) $("home").style.visibility = "";
 })();
 
 /* ---------------- PWA ---------------- */

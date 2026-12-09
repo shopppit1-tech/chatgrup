@@ -1,4 +1,4 @@
-// ChatGrup 1.0.6 — satu tombol Masuk Google, tanpa tampilan dobel
+// ChatGrup 1.0.7 — link grup langsung masuk chat
 // Selalu ambil versi terbaru dari server; cache hanya cadangan offline.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
