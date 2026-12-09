@@ -12,7 +12,7 @@ import {
 const $ = (id) => document.getElementById(id);
 const cfg = window.RUANG_CHAT_FIREBASE || {};
 const configured = cfg.apiKey && cfg.databaseURL && cfg.projectId;
-const APP_VERSION = "1.0.4";
+const APP_VERSION = "1.0.5";
 
 const NAME_COLORS = ["#b45309", "#1d4ed8", "#be185d", "#047857", "#7c3aed", "#c2410c", "#0e7490", "#a21caf"];
 const colorFor = (name) => {
@@ -179,6 +179,9 @@ function renderIdentity() {
     $("nameField").hidden = false;
     if (isAutoGuestName($("myName").value)) $("myName").value = "";
   }
+  // Tamu tidak bisa membuat grup: kolom buat grup hanya untuk akun Google.
+  $("createBox").hidden = !googleUser;
+  $("guestCreateBox").hidden = !!googleUser;
   updateHeaderSub();
   if (!$("settingsOverlay").hidden) renderSettings();
 }
@@ -260,6 +263,11 @@ function goHomeWithNotice(msg) {
 
 async function createRoom() {
   showError("");
+  if (!googleUser) {
+    showError("Tamu tidak bisa membuat grup. Masuk dengan Google dulu untuk membuat grup.");
+    startGoogleSignIn();
+    return;
+  }
   const name = requireName(); if (!name) return;
   const group = $("groupName").value.trim().slice(0, 50) || "Grup Chat";
   $("createBtn").disabled = true;
@@ -583,6 +591,7 @@ function startGoogleSignIn() {
   });
 }
 $("googleBtn").addEventListener("click", startGoogleSignIn);
+$("googleCreateBtn").addEventListener("click", startGoogleSignIn);
 $("identityCard").addEventListener("click", openSettings);
 
 /* ---------------- Pengaturan (gerigi) ---------------- */
