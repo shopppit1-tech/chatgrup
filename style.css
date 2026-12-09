@@ -116,3 +116,23 @@ button { cursor: pointer; font-family: inherit; }
 #myGroups{display:flex;flex-direction:column;gap:8px}
 #myGroups .my-group{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;border:1.5px solid #bbf7d0;border-radius:14px;background:#f0fdf4;font-size:15px;font-weight:600;color:#14532d;cursor:pointer;text-align:left}
 #myGroups .my-group .avatar{width:38px;height:38px;font-size:14px;flex:none}
+
+/* ---------- Pengaturan (gerigi) ---------- */
+.gear-home{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:5}
+#home{position:relative}
+#settingsOverlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.settings-card{background:#fff;width:100%;max-width:440px;border-radius:20px 20px 0 0;padding:18px 20px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 32px rgba(0,0,0,.25)}
+@media(min-height:640px){#settingsOverlay{align-items:center;padding:20px}.settings-card{border-radius:20px}}
+.settings-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.settings-head h2{color:#14532d;font-size:19px}
+.settings-close{background:#f3f4f6;border:none;width:36px;height:36px;border-radius:50%;font-size:15px;color:#374151}
+.settings-profile{display:flex;align-items:center;gap:12px;background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:14px;padding:12px 14px;margin-bottom:14px}
+.settings-profile .avatar{background:#16a34a;color:#fff}
+#settingsName{font-weight:700;font-size:16px;color:#14532d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#settingsSub{font-size:13px;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.settings-menu{display:flex;flex-direction:column}
+.settings-menu a{display:block;padding:14px 4px;color:#111;text-decoration:none;font-size:15.5px;border-bottom:1px solid #f3f4f6}
+.settings-menu a:active{background:#f0fdf4}
+.settings-version{text-align:center;color:#9ca3af;font-size:13px;margin:16px 0 12px}
+.settings-logout{width:100%;padding:14px;border:none;border-radius:12px;background:#fef2f2;color:#b91c1c;font-size:16px;font-weight:700}
+.settings-logout:active{background:#fee2e2}
