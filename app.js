@@ -12,7 +12,35 @@ import {
 const $ = (id) => document.getElementById(id);
 const cfg = window.RUANG_CHAT_FIREBASE || {};
 const configured = cfg.apiKey && cfg.databaseURL && cfg.projectId;
-const APP_VERSION = "1.1.3";
+const APP_VERSION = "1.1.4";
+
+/* 1.1.4: tinggi aplikasi mengikuti visualViewport. Saat keyboard HP
+   terbuka, area pesan menyusut tetapi header tetap di atas dan pesan
+   terakhir tetap terlihat di atas kolom ketik — halaman tidak lagi
+   melompat/tergeser ke bawah sendiri sampai chat tidak kelihatan. */
+function scrollMessagesToBottom(smooth) {
+  const box = $("messages");
+  if (!box) return;
+  box.scrollTo({ top: box.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+}
+function fitViewport() {
+  const vv = window.visualViewport;
+  const h = vv ? vv.height : window.innerHeight;
+  document.documentElement.style.setProperty("--app-height", h + "px");
+  // Bila browser sempat menggeser visual viewport (pan ke kolom ketik),
+  // ikuti offset-nya agar header tetap menempel di atas layar terlihat.
+  document.body.style.top = (vv ? vv.offsetTop : 0) + "px";
+  if (!$("chat").hidden && document.activeElement === $("msgInput")) {
+    scrollMessagesToBottom(false);
+  }
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", fitViewport);
+  window.visualViewport.addEventListener("scroll", fitViewport);
+}
+window.addEventListener("resize", fitViewport);
+window.addEventListener("orientationchange", () => setTimeout(fitViewport, 50));
+fitViewport();
 
 const NAME_COLORS = ["#b45309", "#1d4ed8", "#be185d", "#047857", "#7c3aed", "#c2410c", "#0e7490", "#a21caf"];
 const colorFor = (name) => {
@@ -470,8 +498,14 @@ function addBubble(msg, msgId) {
     `</div>`;
   const pinBtn = div.querySelector(".pin-btn");
   if (pinBtn) pinBtn.addEventListener("click", () => pinMessage(msg, msgId));
-  $("messages").appendChild(div);
-  $("messages").scrollTop = $("messages").scrollHeight;
+  const box = $("messages");
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
+  box.appendChild(div);
+  // Pesan sendiri / sedang di bawah: gulir halus di dalam area pesan
+  // saja agar pesan terakhir terlihat; halaman tidak ikut melompat.
+  if (mine || nearBottom) scrollMessagesToBottom(true);
+  const img = div.querySelector("img.chat-img");
+  if (img && (mine || nearBottom)) img.addEventListener("load", () => scrollMessagesToBottom(false));
 }
 
 async function pinMessage(msg, msgId) {
@@ -547,7 +581,10 @@ function enterRoom(code, group) {
       await set(ref(db, `rooms/${code}/pinned`), null).catch(() => {});
     };
   }));
-  $("msgInput").focus();
+  // Tidak autofocus: keyboard tidak langsung terbuka/menggeser tampilan
+  // saat masuk grup; header dan pesan terlihat dulu di atas.
+  fitViewport();
+  scrollMessagesToBottom(false);
 }
 
 // Keluar grup TIDAK mengeluarkan akun Google.
@@ -981,7 +1018,11 @@ $("sendForm").addEventListener("submit", async (e) => {
     toast("Pesan gagal terkirim, coba lagi.");
     $("msgInput").value = text;
   }
-  $("msgInput").focus();
+  // Tetap di kolom ketik tanpa menggeser halaman; pesan baru terlihat
+  // di area chat di atas kolom ketik.
+  $("msgInput").focus({ preventScroll: true });
+  fitViewport();
+  scrollMessagesToBottom(true);
 });
 
 function setTyping(typing) {
@@ -991,6 +1032,11 @@ function setTyping(typing) {
   lastTypingSent = now;
   set(presenceRef, { name: myName(), online: true, typing, lastSeen: now }).catch(() => {});
 }
+$("msgInput").addEventListener("focus", () => {
+  fitViewport();
+  setTimeout(() => { fitViewport(); scrollMessagesToBottom(false); }, 120);
+  setTimeout(() => { fitViewport(); scrollMessagesToBottom(false); }, 350);
+});
 $("msgInput").addEventListener("input", () => {
   setTyping(true);
   clearTimeout(typingTimer);
