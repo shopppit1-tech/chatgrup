@@ -47,9 +47,15 @@
     </div>
 
     <div class="divider"><span>buat grup baru</span></div>
-    <label for="groupName">Nama grup</label>
-    <input id="groupName" maxlength="50" placeholder="Mis. Grup Keluarga">
-    <button id="createBtn" class="primary" type="button">Buat Grup &amp; Dapat Link</button>
+    <div id="createBox" hidden>
+      <label for="groupName">Nama grup</label>
+      <input id="groupName" maxlength="50" placeholder="Mis. Grup Keluarga">
+      <button id="createBtn" class="primary" type="button">Buat Grup &amp; Dapat Link</button>
+    </div>
+    <div id="guestCreateBox">
+      <p class="guest-create-note">Tamu tidak bisa membuat grup. Masuk dengan Google untuk membuat grup dan membagikan linknya.</p>
+      <button id="googleCreateBtn" class="google-btn" type="button"><span class="g-mark">G</span> Masuk dengan Google untuk Membuat Grup</button>
+    </div>
 
     <div class="divider"><span>atau gabung grup</span></div>
     <label for="joinCode">Kode / link grup</label>
@@ -105,13 +111,14 @@
       </div>
     </div>
     <div class="profile-groups-head">Grup saya</div>
+    <p class="groups-note">Hanya grup yang kamu buat atau yang linknya diberikan kepadamu. Grup orang lain tidak ditampilkan.</p>
     <div id="myGroups"></div>
     <nav class="settings-menu">
       <a href="privacy.html">🔒 Kebijakan Privasi</a>
       <a href="terms.html">📄 Syarat Penggunaan</a>
       <a href="delete-data.html">🗑️ Hapus Akun / Data</a>
     </nav>
-    <div class="settings-version" id="settingsVersion">ChatGrup versi 1.0.4</div>
+    <div class="settings-version" id="settingsVersion">ChatGrup versi 1.0.5</div>
     <button id="settingsGoogleBtn" class="settings-action" type="button" hidden>Masuk dengan Google</button>
     <button id="leaveGroupBtn" class="settings-action" type="button" hidden>Keluar dari Grup</button>
     <div id="deleteGroupBox" hidden>
