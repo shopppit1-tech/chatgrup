@@ -167,7 +167,7 @@ function leaveRoom() {
 
 async function shareLink() {
   const link = roomLink(roomCode);
-  const text = `Gabung grup "${groupName}" di Ruang Chat: ${link}`;
+  const text = `Gabung grup "${groupName}" di ChatGrup: ${link}`;
   if (navigator.share) {
     try { await navigator.share({ title: groupName, text, url: link }); return; }
     catch (e) { if (e.name === "AbortError") return; }

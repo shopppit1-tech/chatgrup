@@ -1,4 +1,4 @@
-# Ruang Chat
+# ChatGrup
 
 Web app chat grup lewat link, seperti grup Telegram: buat grup, bagikan link,
 yang membuka langsung masuk — cukup isi nama, tanpa login.
