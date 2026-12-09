@@ -53,6 +53,7 @@ async function ensureAuth() {
   if (!configured) throw new Error("Aplikasi belum terhubung ke server chat. Coba lagi nanti.");
   const app = initializeApp(cfg);
   auth = getAuth(app);
+  await setPersistence(auth, browserLocalPersistence).catch(() => {});
   db = getDatabase(app);
   if (auth.currentUser) { uid = auth.currentUser.uid; return uid; }
   const cred = await signInAnonymously(auth);
@@ -160,6 +161,8 @@ async function pinMessage(msg, msgId) {
 
 function enterRoom(code, name, group) {
   roomCode = code; myName = name; groupName = group;
+  localStorage.setItem("ruangchat_room", code);
+  localStorage.setItem("ruangchat_name", name);
   history.replaceState(null, "", "?room=" + code);
   $("home").hidden = true;
   $("chat").hidden = false;
@@ -214,6 +217,7 @@ function enterRoom(code, name, group) {
 
 function leaveRoom() {
   if (presenceRef) set(presenceRef, { name: myName, online: false, typing: false, lastSeen: Date.now() });
+  localStorage.removeItem("ruangchat_room");
   location.href = location.pathname;
 }
 
@@ -362,7 +366,7 @@ $("msgInput").addEventListener("input", () => {
 
 // Nama tersimpan + link room langsung
 $("myName").value = localStorage.getItem("ruangchat_name") || "";
-const urlRoom = parseRoomInput(location.search);
+const urlRoom = parseRoomInput(location.search) || localStorage.getItem("ruangchat_room");
 if (urlRoom) {
   $("joinCode").value = urlRoom;
   if ($("myName").value) joinRoom(urlRoom);
