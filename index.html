@@ -21,7 +21,8 @@
 <meta name="robots" content="index, follow">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"ChatGrup","url":"https://chatgrup.my.id/","applicationCategory":"CommunicationApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"IDR"},"description":"Chat grup online lewat link tanpa login, real-time, pin pesan, unggah file."}</script>
 <meta name="theme-color" content="#14532d">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%2316a34a'/><text x='50' y='63' font-size='36' font-family='sans-serif' font-weight='bold' fill='white' text-anchor='middle'>RC</text></svg>">
+<link rel="icon" type="image/png" sizes="48x48" href="icons/favicon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -36,7 +37,7 @@
 <section id="home" class="screen">
   <button id="homeSettingsBtn" class="icon-btn gear-home" title="Pengaturan" aria-label="Pengaturan">⚙️</button>
   <div class="home-card">
-    <div class="logo">💬</div>
+    <img class="logo" src="icons/icon-192.png" alt="Logo ChatGrup" width="72" height="72">
     <h1>ChatGrup</h1>
     <p class="tagline">Buat grup, bagikan linknya, anggota langsung bisa chat.</p>
 
@@ -99,7 +100,7 @@
 <!-- Loading berputar: selalu tepat di tengah layar -->
 <div id="loadingOverlay" hidden role="status" aria-live="polite">
   <div class="loading-box">
-    <span class="spinner spinner-lg" aria-hidden="true"></span>
+    <img class="loading-logo" src="icons/icon-192.png" alt="" aria-hidden="true" width="84" height="84">
     <span id="loadingText">Memuat…</span>
   </div>
 </div>
@@ -133,7 +134,7 @@
       <a href="terms.html">📄 Syarat Penggunaan</a>
       <a href="delete-data.html">🗑️ Hapus Akun / Data</a>
     </nav>
-    <div class="settings-version" id="settingsVersion">ChatGrup versi 1.1.1</div>
+    <div class="settings-version" id="settingsVersion">ChatGrup versi 1.1.2</div>
     <button id="settingsGoogleBtn" class="settings-action" type="button" hidden>Masuk dengan Google</button>
     <button id="leaveGroupBtn" class="settings-action" type="button" hidden>Keluar dari Grup</button>
     <div id="deleteGroupBox" hidden>

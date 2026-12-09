@@ -253,3 +253,8 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .google-btn.is-loading,.settings-action.is-loading{display:flex;align-items:center;justify-content:center;gap:10px;opacity:.85}
 .google-btn:disabled,.settings-action:disabled{cursor:default}
 .error{color:#92400e;background:#fef3c7;border-radius:10px;padding:9px 12px;line-height:1.4}
+
+/* ---------- 1.1.2: logo konsisten + ikon loading ---------- */
+.logo{object-fit:cover;border-radius:50%;box-shadow:0 4px 14px rgba(20,83,45,.35)}
+.loading-logo{width:84px;height:84px;border-radius:50%;object-fit:cover;animation:cg-pulse 1s ease-in-out infinite}
+@keyframes cg-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
