@@ -216,3 +216,15 @@ button { cursor: pointer; font-family: inherit; }
   .home-card input{padding:9px 12px}
   .primary,.secondary{padding:10px}
 }
+
+/* ---------- Perbaikan klik 1.0.3 ---------- */
+#toast{z-index:100;pointer-events:none}
+#settingsOverlay{z-index:50}
+#deleteOverlay{z-index:80}
+.settings-card{max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.my-group-menu{min-width:48px;min-height:48px;position:relative;z-index:2}
+#myGroups .my-group{min-height:48px}
+.settings-delete,.settings-action,.settings-logout,.members-delete{min-height:48px}
+#deleteError{margin-bottom:12px;text-align:left}
+.gear-home{z-index:6}

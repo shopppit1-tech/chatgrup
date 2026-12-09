@@ -81,7 +81,6 @@
   <div id="membersPanel" hidden></div>
   <div id="messages"></div>
   <div id="typingBar" hidden></div>
-  <div id="toast" hidden></div>
 
   <form id="sendForm">
     <button id="attachBtn" type="button" title="Unggah file">📎</button>
@@ -90,6 +89,8 @@
     <button id="sendBtn" type="submit" title="Kirim">➤</button>
   </form>
 </section>
+
+<div id="toast" hidden></div>
 
 <!-- Panel Pengaturan (gerigi) -->
 <div id="settingsOverlay" hidden>
@@ -110,7 +111,7 @@
       <a href="terms.html">📄 Syarat Penggunaan</a>
       <a href="delete-data.html">🗑️ Hapus Akun / Data</a>
     </nav>
-    <div class="settings-version" id="settingsVersion">ChatGrup versi 1.0.2</div>
+    <div class="settings-version" id="settingsVersion">ChatGrup versi 1.0.3</div>
     <button id="settingsGoogleBtn" class="settings-action" type="button" hidden>Masuk dengan Google</button>
     <button id="leaveGroupBtn" class="settings-action" type="button" hidden>Keluar dari Grup</button>
     <div id="deleteGroupBox" hidden>
@@ -128,6 +129,7 @@
       <h2>🗑️ Hapus Grup?</h2>
     </div>
     <p class="delete-text" id="deleteText">Grup ini akan dihapus permanen.</p>
+    <p id="deleteError" class="error" hidden></p>
     <button id="deleteCancelBtn" class="settings-action" type="button">Batal</button>
     <button id="deleteConfirmBtn" class="settings-delete" type="button">Hapus Permanen</button>
   </div>

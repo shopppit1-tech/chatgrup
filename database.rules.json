@@ -39,7 +39,7 @@
           "$other": {
             ".validate": false
           },
-          ".write": "auth != null && (!data.exists() || data.child('owner').val() === auth.uid)",
+          ".write": "auth != null && (!data.exists() || data.child('owner').val() === auth.uid || (data.child('ownerEmail').exists() && auth.token.email != null && data.child('ownerEmail').val() === auth.token.email) || (!data.child('ownerEmail').exists() && auth.token.firebase.sign_in_provider === 'google.com' && newData.child('owner').val() === auth.uid && auth.token.email != null && newData.child('ownerEmail').val() === auth.token.email))",
           "createdAt": {
             ".validate": "newData.isNumber()"
           },
@@ -48,6 +48,9 @@
           },
           "owner": {
             ".validate": "newData.isString()"
+          },
+          "ownerEmail": {
+            ".validate": "newData.isString() && newData.val().length <= 120"
           }
         },
         "presence": {
@@ -108,7 +111,7 @@
             }
           }
         },
-        ".write": "auth != null && !newData.exists() && data.child('meta').child('owner').val() === auth.uid"
+        ".write": "auth != null && !newData.exists() && (data.child('meta').child('owner').val() === auth.uid || (data.child('meta').child('ownerEmail').exists() && auth.token.email != null && data.child('meta').child('ownerEmail').val() === auth.token.email))"
       }
     }
   }

@@ -12,7 +12,7 @@ import {
 const $ = (id) => document.getElementById(id);
 const cfg = window.RUANG_CHAT_FIREBASE || {};
 const configured = cfg.apiKey && cfg.databaseURL && cfg.projectId;
-const APP_VERSION = "1.0.2";
+const APP_VERSION = "1.0.3";
 
 const NAME_COLORS = ["#b45309", "#1d4ed8", "#be185d", "#047857", "#7c3aed", "#c2410c", "#0e7490", "#a21caf"];
 const colorFor = (name) => {
@@ -50,7 +50,7 @@ const isAutoGuestName = (n) => /^Anggota \d{4}$/.test(String(n || "").trim());
    Tidak ada label ganda: seseorang adalah Admin grup ini, Anggota, atau Tamu. */
 let db = null, auth = null, uid = null;
 let googleUser = null; // { name, email, photo }
-let roomCode = null, groupName = "", ownerUid = null;
+let roomCode = null, groupName = "", ownerUid = null, ownerEmail = "";
 let presenceRef = null, typingTimer = null, lastTypingSent = 0;
 let onlineCount = 0, typingNames = [];
 let roomListeners = [];
@@ -61,7 +61,29 @@ const guestName = () => {
   return isAutoGuestName(n) ? "" : n;
 };
 const myName = () => (googleUser ? googleUser.name : guestName());
-const isAdmin = () => !!uid && !!ownerUid && uid === ownerUid;
+const isAdmin = () => (!!uid && !!ownerUid && uid === ownerUid) ||
+  (!!googleUser && !!ownerEmail && googleUser.email === ownerEmail);
+// Grup lama yang dibuat sebagai tamu di HP ini: catatan lokal menandai
+// pemiliknya, walau uid server masih uid tamu lama (berubah setelah
+// masuk Google). Pemilik lokal tetap boleh menghapus (klaim dulu).
+// Grup yang sudah tersimpan di HP ini sejak halaman dibuka (sebelum
+// masuk grup apa pun). Versi 1.0.2 sempat menurunkan tanda pemilik
+// lokal jadi false, jadi tanda itu tidak bisa lagi jadi satu-satunya
+// bukti; grup lama tanpa ownerEmail boleh diklaim akun Google dari
+// HP yang menyimpan grupnya, lalu terkunci ke email itu.
+const savedAtLoad = (() => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem("ruangchat_groups") || "[]")
+      .map((g) => g && g.code).filter(Boolean));
+  } catch { return new Set(); }
+})();
+const localOwnerOf = (code) => {
+  try {
+    return JSON.parse(localStorage.getItem("ruangchat_groups") || "[]")
+      .some((g) => g.code === code && g.owner) || savedAtLoad.has(code);
+  } catch { return savedAtLoad.has(code); }
+};
+const canDeleteRoom = (code) => isAdmin() || (!!googleUser && localOwnerOf(code));
 const roleLabel = () => {
   if (!roomCode) return googleUser ? "Masuk dengan Google" : "Tamu";
   if (isAdmin()) return "Admin grup ini";
@@ -234,8 +256,10 @@ async function createRoom() {
   try {
     await ensureAuth();
     const code = randomCode();
-    await set(ref(db, `rooms/${code}/meta`), { name: group, owner: uid, createdAt: Date.now() });
-    ownerUid = uid;
+    const meta = { name: group, owner: uid, createdAt: Date.now() };
+    if (googleUser && googleUser.email) meta.ownerEmail = googleUser.email;
+    await set(ref(db, `rooms/${code}/meta`), meta);
+    ownerUid = uid; ownerEmail = meta.ownerEmail || "";
     enterRoom(code, group);
     toast("Grup dibuat! Ketuk 🔗 untuk bagikan link.");
   } catch (e) {
@@ -261,7 +285,9 @@ async function joinRoom(code) {
       return "missing";
     }
     ownerUid = snap.val().owner || null;
+    ownerEmail = snap.val().ownerEmail || "";
     enterRoom(code, snap.val().name || "Grup Chat");
+    claimLegacyGroup(code, snap.val()).catch(() => {});
     return true;
   } catch (e) {
     showError(e.message || "Gagal gabung grup.");
@@ -269,6 +295,25 @@ async function joinRoom(code) {
   } finally {
     $("joinBtn").disabled = false;
   }
+}
+
+// Grup lama dibuat sebagai tamu, lalu pemilik masuk Google dan uid
+// berubah: klaim kepemilikan ke akun Google (hanya bila grup belum
+// punya ownerEmail dan HP ini tercatat sebagai pemilik lokal).
+async function claimLegacyGroup(code, meta) {
+  if (!googleUser || !googleUser.email || !uid) return false;
+  if (meta && meta.ownerEmail) return meta.ownerEmail === googleUser.email;
+  if (meta && meta.owner === uid) {
+    // Sudah pemilik, lengkapi email agar tetap admin di HP lain.
+    await set(ref(db, `rooms/${code}/meta/ownerEmail`), googleUser.email).catch(() => {});
+    ownerEmail = googleUser.email;
+    return true;
+  }
+  if (!localOwnerOf(code)) return false;
+  const claimed = { ...(meta || {}), owner: uid, ownerEmail: googleUser.email };
+  await set(ref(db, `rooms/${code}/meta`), claimed);
+  if (code === roomCode) { ownerUid = uid; ownerEmail = googleUser.email; updateHeaderSub(); }
+  return true;
 }
 
 function addBubble(msg, msgId) {
@@ -314,9 +359,10 @@ function enterRoom(code, group) {
   roomCode = code; groupName = group;
   localStorage.setItem("ruangchat_room", code);
   try {
-    const mine = JSON.parse(localStorage.getItem("ruangchat_groups") || "[]")
-      .filter((g) => g.code !== code);
-    mine.unshift({ code, name: group, owner: !!uid && uid === ownerUid, lastActive: Date.now() });
+    const savedGroups = JSON.parse(localStorage.getItem("ruangchat_groups") || "[]");
+    const wasLocalOwner = savedGroups.some((g) => g.code === code && g.owner);
+    const mine = savedGroups.filter((g) => g.code !== code);
+    mine.unshift({ code, name: group, owner: isAdmin() || wasLocalOwner, lastActive: Date.now() });
     localStorage.setItem("ruangchat_groups", JSON.stringify(mine.slice(0, 20)));
   } catch {}
   history.replaceState(null, "", "?room=" + code);
@@ -439,7 +485,7 @@ $("membersBtn").addEventListener("click", () => {
       }).join("");
     panel.innerHTML = `<h3>👥 Anggota grup (${Object.keys(members).length})</h3>` +
       (rows || "<p class='members-note'>Belum ada anggota tercatat.</p>") +
-      (isAdmin()
+      (canDeleteRoom(roomCode)
         ? `<button id="membersDeleteBtn" class="members-delete" type="button">🗑️ Hapus Grup Ini</button>`
         : "");
     const delBtn = document.getElementById("membersDeleteBtn");
@@ -542,7 +588,7 @@ function renderSettings() {
   $("settingsGoogleBtn").hidden = !!googleUser;
   $("leaveGroupBtn").hidden = !roomCode;
   // Hapus Grup hanya untuk admin/pembuat grup; anggota biasa tidak melihatnya.
-  $("deleteGroupBox").hidden = !(roomCode && isAdmin());
+  $("deleteGroupBox").hidden = !(roomCode && canDeleteRoom(roomCode));
   $("signOutBtn").hidden = !googleUser;
   $("settingsVersion").textContent = "ChatGrup versi " + APP_VERSION;
 }
@@ -565,11 +611,13 @@ function openDeleteConfirm(code, name) {
   // dengan kode = dari daftar "Grup saya" (kepemilikan dicek ulang ke server).
   const target = code
     ? { code, name: name || "Grup Chat" }
-    : roomCode && isAdmin()
+    : roomCode && canDeleteRoom(roomCode)
       ? { code: roomCode, name: groupName }
       : null;
   if (!target) return;
   pendingDelete = target;
+  closeSettings();
+  $("deleteError").hidden = true;
   $("deleteText").innerHTML =
     `Grup <b>${esc(target.name)}</b> (kode ${esc(target.code)}) akan dihapus <b>permanen</b>. ` +
     `Semua pesan, foto/file, anggota, dan link grup ini akan hilang ` +
@@ -599,7 +647,13 @@ async function deleteGroup() {
     // Cek ulang ke server: hanya pemilik grup yang boleh menghapus.
     const snap = await get(ref(db, `rooms/${code}/meta`));
     if (!snap.exists()) throw new Error("Grup sudah tidak ada.");
-    if (snap.val().owner !== uid) throw new Error("Hanya admin pembuat grup yang bisa menghapus grup ini.");
+    const meta = snap.val();
+    const mineByEmail = googleUser && meta.ownerEmail && meta.ownerEmail === googleUser.email;
+    if (meta.owner !== uid && !mineByEmail) {
+      // Grup lama pemilik lokal: klaim dulu ke akun Google, baru hapus.
+      const claimed = await claimLegacyGroup(code, meta).catch(() => false);
+      if (!claimed) throw new Error("Grup ini dibuat dengan akun lain, jadi hanya admin pembuatnya yang bisa menghapus. Masuk dengan akun Google pembuat grup, lalu coba lagi.");
+    }
     try {
       // Cara utama: hapus seluruh node grup sekaligus (meta, pesan,
       // anggota, kehadiran, pin, metadata file) — diizinkan aturan
@@ -630,8 +684,11 @@ async function deleteGroup() {
     deletingRoom = false;
     btn.disabled = false;
     btn.textContent = "Hapus Permanen";
-    closeDeleteConfirm();
-    toast(e.message || "Gagal menghapus grup, coba lagi.");
+    // Dialog tetap terbuka dan alasan gagal tampil di dalamnya,
+    // bukan toast yang bisa tertutup layar lain.
+    const err = $("deleteError");
+    err.textContent = e.message || "Gagal menghapus grup, coba lagi.";
+    err.hidden = false;
   }
 }
 
@@ -732,7 +789,7 @@ function renderMyGroups() {
       `<span class="my-group-text"><span class="my-group-name">${esc(g.name)}</span>` +
       `<span class="my-group-sub" data-sub="${esc(g.code)}">Kode ${esc(g.code)}${g.owner ? " · Admin" : ""}</span></span>` +
       `</button>` +
-      (g.owner
+      ((g.owner || googleUser)
         ? `<button class="my-group-menu" data-del="${esc(g.code)}" data-name="${esc(g.name)}" type="button" title="Hapus grup ini" aria-label="Hapus grup ${esc(g.name)}">⋮</button>`
         : "") +
       `</div>`
@@ -740,10 +797,8 @@ function renderMyGroups() {
     (mine.length > shown.length
       ? `<div class="my-groups-more">+${mine.length - shown.length} grup lain tersimpan</div>`
       : "");
-  box.querySelectorAll(".my-group").forEach((btn) =>
-    btn.addEventListener("click", () => joinRoom(btn.dataset.code)));
-  box.querySelectorAll("[data-del]").forEach((btn) =>
-    btn.addEventListener("click", () => openDeleteConfirm(btn.dataset.del, btn.dataset.name)));
+  // Klik ditangani delegasi di bawah (sekali pasang), jadi tombol
+  // hasil render ulang selalu bisa diklik.
   // Lengkapi keterangan dari server + bersihkan grup yang sudah terhapus.
   if (!configured) return;
   ensureAuth().then(() => Promise.all(mine.map(async (g) => {
@@ -755,7 +810,9 @@ function renderMyGroups() {
       if (!metaSnap.exists()) { forgetGroup(g.code); return; }
       const meta = metaSnap.val();
       const count = Object.keys(memSnap.val() || {}).length;
-      const amOwner = !!uid && meta.owner === uid;
+      const amOwner = (!!uid && meta.owner === uid) ||
+        (!!googleUser && !!meta.ownerEmail && meta.ownerEmail === googleUser.email) ||
+        (!!googleUser && (g.owner || savedAtLoad.has(g.code)) && !meta.ownerEmail);
       const sub = box.querySelector(`[data-sub="${g.code}"]`);
       if (sub) {
         sub.textContent =
@@ -763,12 +820,24 @@ function renderMyGroups() {
       }
       // Perbarui simpanan lokal bila nama/peran berubah di server.
       const list = myGroupsList().map((x) =>
-        x.code === g.code ? { ...x, name: meta.name || x.name, owner: amOwner } : x);
+        x.code === g.code ? { ...x, name: meta.name || x.name, owner: amOwner || x.owner } : x);
       localStorage.setItem("ruangchat_groups", JSON.stringify(list));
       if (amOwner && !g.owner) renderMyGroups();
     } catch {}
   }))).catch(() => {});
 }
+
+// Delegasi klik daftar "Grup saya": tombol ⋮ hapus dan entri masuk grup.
+$("myGroups").addEventListener("click", (e) => {
+  const del = e.target.closest("[data-del]");
+  if (del) {
+    e.preventDefault(); e.stopPropagation();
+    openDeleteConfirm(del.dataset.del, del.dataset.name);
+    return;
+  }
+  const entry = e.target.closest(".my-group");
+  if (entry) joinRoom(entry.dataset.code);
+});
 
 /* ---------------- Mulai: tunggu sesi, baru masuk grup ---------------- */
 (async function init() {
