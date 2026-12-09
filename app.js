@@ -12,7 +12,7 @@ import {
 const $ = (id) => document.getElementById(id);
 const cfg = window.RUANG_CHAT_FIREBASE || {};
 const configured = cfg.apiKey && cfg.databaseURL && cfg.projectId;
-const APP_VERSION = "1.0.9";
+const APP_VERSION = "1.1.0";
 
 const NAME_COLORS = ["#b45309", "#1d4ed8", "#be185d", "#047857", "#7c3aed", "#c2410c", "#0e7490", "#a21caf"];
 const colorFor = (name) => {
@@ -143,29 +143,41 @@ let authReadyResolve;
 const authReady = new Promise((res) => (authReadyResolve = res));
 let authSettled = false;
 
+// Terapkan pengguna auth ke state + UI SEKARANG juga. Dipakai listener
+// onAuthStateChanged DAN hasil login Google secara eksplisit, supaya
+// login langsung tampil berhasil di layar yang sama tanpa tutup-buka
+// aplikasi (bug 1.0.9: finishGoogleSignIn/mergeGuestIntoGoogle yang
+// dipanggil callback login tidak pernah didefinisikan, jadi setelah
+// sesi Google sebenarnya tersimpan, callback melempar ReferenceError,
+// tampil "belum berhasil", dan identitas baru berubah saat dibuka lagi).
+function applyAuthUser(user) {
+  uid = user ? user.uid : null;
+  googleUser = user && !user.isAnonymous
+    ? {
+        name: (user.displayName || (user.email || "Pengguna Google").split("@")[0]).slice(0, 30),
+        email: user.email || "",
+        photo: user.photoURL || ""
+      }
+    : null;
+  if (googleUser) {
+    localStorage.setItem("ruangchat_google_name", googleUser.name);
+    if (localStorage.getItem("ruangchat_name") === googleUser.name) {
+      localStorage.removeItem("ruangchat_name");
+    }
+    if ($("myName").value.trim() === googleUser.name) $("myName").value = "";
+  }
+  renderIdentity(); // kartu profil, tombol Google, Buat Grup, header, pengaturan
+  if (roomCode && uid) syncMemberAndPresence();
+  return googleUser;
+}
+
 if (configured) {
   const app = initializeApp(cfg);
   auth = getAuth(app);
   db = getDatabase(app);
   setPersistence(auth, browserLocalPersistence).catch(() => {});
   onAuthStateChanged(auth, (user) => {
-    uid = user ? user.uid : null;
-    googleUser = user && !user.isAnonymous
-      ? {
-          name: (user.displayName || (user.email || "Pengguna Google").split("@")[0]).slice(0, 30),
-          email: user.email || "",
-          photo: user.photoURL || ""
-        }
-      : null;
-    if (googleUser) {
-      localStorage.setItem("ruangchat_google_name", googleUser.name);
-      if (localStorage.getItem("ruangchat_name") === googleUser.name) {
-        localStorage.removeItem("ruangchat_name");
-      }
-      if ($("myName").value.trim() === googleUser.name) $("myName").value = "";
-    }
-    renderIdentity();
-    if (roomCode && uid) syncMemberAndPresence();
+    applyAuthUser(user);
     if (!authSettled) { authSettled = true; authReadyResolve(user); }
   });
 } else {
@@ -576,6 +588,50 @@ $("membersBtn").addEventListener("click", () => {
 // sehingga layar masuk menampilkan ChatGrup/chatgrup.my.id — bukan
 // alamat firebaseapp.com. Token Google lalu ditukar jadi sesi Firebase;
 // tamu ditautkan (linkWithCredential) agar uid/status admin tetap sama.
+// Akun Google sudah pernah dipakai di perangkat lain sehingga sesi tamu
+// tidak bisa ditautkan: masuk sebagai akun Google itu, lalu bersihkan
+// catatan tamu lama di grup yang sedang dibuka (sebisanya).
+async function mergeGuestIntoGoogle(credential, oldUid) {
+  const cred = await signInWithCredential(auth, credential);
+  applyAuthUser(cred.user);
+  if (oldUid && oldUid !== cred.user.uid && roomCode) {
+    await set(ref(db, `rooms/${roomCode}/presence/${oldUid}`), null).catch(() => {});
+    await set(ref(db, `rooms/${roomCode}/members/${oldUid}`), null).catch(() => {});
+  }
+  return cred.user;
+}
+
+// Selesai login Google: identitas langsung berubah di layar yang sama —
+// kartu profil nama+email, tombol Masuk Google hilang, Buat Grup tampil,
+// header/daftar anggota/pengaturan diperbarui, spinner berhenti.
+async function finishGoogleSignIn() {
+  const user = auth.currentUser;
+  if (!user || user.isAnonymous) throw new Error("no-google-user");
+  applyAuthUser(user);
+  if (roomCode) {
+    try {
+      const snap = await get(ref(db, `rooms/${roomCode}/meta`));
+      if (snap.exists()) {
+        ownerUid = snap.val().owner || ownerUid;
+        ownerEmail = snap.val().ownerEmail || ownerEmail;
+        await claimLegacyGroup(roomCode, snap.val()).catch(() => {});
+      }
+    } catch {}
+    await syncMemberAndPresence().catch(() => {});
+    updateHeaderSub();
+    // Daftar anggota yang sedang terbuka dimuat ulang dengan nama/badge baru.
+    if (!$("membersPanel").hidden) {
+      $("membersPanel").hidden = true;
+      $("membersBtn").click();
+    }
+  }
+  renderIdentity();
+  renderMyGroups();
+  if (!$("settingsOverlay").hidden) renderSettings();
+  setGoogleLoading(false);
+  toast("Masuk dengan Google berhasil.");
+}
+
 function startGoogleSignIn() {
   showError("");
   if (googleLoading) return;
