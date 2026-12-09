@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, signInAnonymously, GoogleAuthProvider, signInWithCredential, onAuthStateChanged, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getAuth, signInAnonymously, GoogleAuthProvider, signInWithCredential, onAuthStateChanged, setPersistence, browserLocalPersistence, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   getDatabase, ref, push, set, get, onChildAdded, onValue,
   onDisconnect, serverTimestamp, query, limitToLast
@@ -41,6 +41,7 @@ let roomCode = null, myName = "", groupName = "";
 let presenceRef = null, typingTimer = null, lastTypingSent = 0;
 let onlineNames = [], typingNames = [];
 let isAdmin = false;
+let googleEmail = "";
 
 function showError(msg) {
   const el = $("homeError");
@@ -290,6 +291,7 @@ $("googleBtn").addEventListener("click", async () => {
         try {
           const cred = await signInWithCredential(auth, GoogleAuthProvider.credential(resp.credential));
           uid = cred.user.uid;
+          googleEmail = cred.user.email || "";
           const st = $("googleStatus");
           st.hidden = false;
           st.textContent = "✅ Masuk sebagai admin: " + (cred.user.email || cred.user.displayName || "");
@@ -316,6 +318,7 @@ if (configured) {
   onAuthStateChanged(auth, (user) => {
     if (user && !user.isAnonymous) {
       uid = user.uid;
+      googleEmail = user.email || "";
       const st = $("googleStatus");
       st.hidden = false;
       st.textContent = "✅ Admin: " + (user.email || user.displayName || "");
@@ -328,6 +331,31 @@ $("createBtn").addEventListener("click", createRoom);
 $("joinBtn").addEventListener("click", () => joinRoom(parseRoomInput($("joinCode").value)));
 $("backBtn").addEventListener("click", leaveRoom);
 $("shareBtn").addEventListener("click", shareLink);
+// ---------- Pengaturan (gerigi) ----------
+function openSettings() {
+  const name = myName || $("myName").value.trim() || localStorage.getItem("ruangchat_name") || "";
+  $("settingsName").textContent = name || "Pengguna ChatGrup";
+  $("settingsAvatar").textContent = initials(name || "ChatGrup");
+  $("settingsSub").textContent = googleEmail
+    ? "Admin · " + googleEmail
+    : (roomCode ? "Anggota grup " + (groupName || "") : "Chat grup lewat link");
+  $("logoutBtn").textContent = roomCode ? "Keluar dari Grup" : "Keluar";
+  $("settingsOverlay").hidden = false;
+}
+function closeSettings() { $("settingsOverlay").hidden = true; }
+$("settingsBtn").addEventListener("click", openSettings);
+$("homeSettingsBtn").addEventListener("click", openSettings);
+$("settingsCloseBtn").addEventListener("click", closeSettings);
+$("settingsOverlay").addEventListener("click", (e) => {
+  if (e.target === $("settingsOverlay")) closeSettings();
+});
+$("logoutBtn").addEventListener("click", async () => {
+  if (roomCode) { leaveRoom(); return; }
+  try { if (auth && auth.currentUser && !auth.currentUser.isAnonymous) await signOut(auth); } catch {}
+  googleEmail = "";
+  location.href = location.pathname;
+});
+
 
 $("attachBtn").addEventListener("click", () => $("fileInput").click());
 $("fileInput").addEventListener("change", async (e) => {
